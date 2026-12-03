@@ -223,7 +223,9 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
 
             <View style={styles.priceRow}>
               <Text style={styles.offerPriceText}>${displayProduct.offerPrice.toFixed(2)}</Text>
-              <Text style={styles.regularPriceText}>${displayProduct.regularPrice.toFixed(2)}</Text>
+              {displayProduct.regularPrice > displayProduct.offerPrice && (
+                <Text style={styles.regularPriceText}>${displayProduct.regularPrice.toFixed(2)}</Text>
+              )}
               {discountPercent > 0 && (
                 <View style={styles.discountBadge}>
                   <Text style={styles.discountBadgeText}>{discountPercent}% OFF</Text>

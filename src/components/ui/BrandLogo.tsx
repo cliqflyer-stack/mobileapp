@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, ImageStyle, StyleProp, StyleSheet } from 'react-native';
 
-const LOGO_ASPECT_RATIO = 118 / 39; // ~3.025 from Figma vector viewBox
+const LOGO_ASPECT_RATIO = 104 / 32; // Figma wordmark viewBox
 
 interface BrandLogoProps {
   height?: number;
@@ -16,7 +16,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   width,
   variant = 'default',
   style,
-  accessibilityLabel = 'Snatchup',
+  accessibilityLabel = 'the Swippe',
 }) => {
   const calculatedWidth = width ?? Math.round(height * LOGO_ASPECT_RATIO);
   const source =

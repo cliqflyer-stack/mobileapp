@@ -99,3 +99,12 @@ export const typography = {
     color: colors.primary,
   },
 } as const;
+
+/**
+ * Inter faces used by Figma. The names must match the keys passed to useFonts.
+ * Each face carries its own weight, so don't combine them with fontWeight.
+ */
+export const fontFamilies = {
+  interRegular: 'Inter_400Regular',
+  interMedium: 'Inter_500Medium',
+} as const;

@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Image,
   Platform,
   Alert,
 } from 'react-native';
@@ -20,7 +19,7 @@ import {
 import { AiProductComparisonCard } from '../components/ai/AiProductComparisonCard';
 import { AiBasketCard } from '../components/ai/AiBasketCard';
 import { FloatingTabBar } from '../components/ui/FloatingTabBar';
-import { BrandLogo } from '../components/ui/BrandLogo';
+import { AiHomeComposer } from '../components/ai/AiHomeComposer';
 import { colors } from '../theme';
 
 interface AiScreenProps {
@@ -36,7 +35,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
 }) => {
   // 'composer' matches Figma 67:1435; 'results' matches Figma 67:955
   const [viewMode, setViewMode] = useState<'composer' | 'results'>('composer');
-  const [searchQuery, setSearchQuery] = useState('Ask for Pepsi, Coke, milk, bread and eggs...');
+  const [searchQuery, setSearchQuery] = useState('');
   const [followUpQuery, setFollowUpQuery] = useState('');
   const [aiData, setAiData] = useState<AiSearchResultResponse>(DEFAULT_AI_SEARCH_RESULT);
 
@@ -48,13 +47,9 @@ export const AiScreen: React.FC<AiScreenProps> = ({
     }
   };
 
-  const handleSubmitSearch = (customQuery?: string) => {
-    const queryToUse = customQuery || searchQuery;
+  const handleSubmitSearch = (query: string) => {
     // Update data query
-    setAiData((prev) => ({
-      ...prev,
-      query: queryToUse.replace('Ask for ', '').replace('...', ''),
-    }));
+    setAiData((prev) => ({ ...prev, query }));
     setViewMode('results');
   };
 
@@ -90,134 +85,13 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   // ==========================================
   if (viewMode === 'composer') {
     return (
-      <View style={styles.composerDarkContainer}>
-        <SafeAreaView edges={['top']} style={styles.composerSafeHeader}>
-          {/* Header Row */}
-          <View style={styles.composerHeaderRow}>
-            {/* Back to Shopping */}
-            <TouchableOpacity
-              onPress={onBack}
-              activeOpacity={0.7}
-              style={styles.backShoppingBtn}
-              accessibilityLabel="Back to shopping"
-            >
-              <Feather name="arrow-left" size={18} color="#D8F36A" />
-              <Text style={styles.backShoppingText}>Shopping</Text>
-            </TouchableOpacity>
-
-            {/* Logo + AI Badge */}
-            <View style={styles.aiLogoGroup}>
-              <BrandLogo height={20} variant="white" />
-              <View style={styles.aiBadgePill}>
-                <Text style={styles.aiBadgeText}>AI</Text>
-              </View>
-            </View>
-
-            {/* Location */}
-            <TouchableOpacity
-              style={styles.composerLocationPill}
-              activeOpacity={0.7}
-              onPress={() => showToast('Location', 'Markham, ON selected')}
-            >
-              <Text style={styles.composerLocationText}>Markham</Text>
-              <Feather name="chevron-down" size={13} color="#A7C7BF" />
-            </TouchableOpacity>
-          </View>
-        </SafeAreaView>
-
-        <ScrollView
-          style={styles.composerScroll}
-          contentContainerStyle={styles.composerScrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Hero Section */}
-          <View style={styles.composerHero}>
-            {/* Centerpiece Star Graphic */}
-            <Image
-              source={require('../../assets/images/ai/ai_centerpiece.png')}
-              style={styles.centerpieceImage}
-              resizeMode="contain"
-            />
-
-            <Text style={styles.composerDisplayWhite}>Your list.</Text>
-            <Text style={styles.composerDisplayChartreuse}>A little brighter.</Text>
-            <Text style={styles.composerHeroSubtext}>
-              Tell flip what you need this week. We’ll search local flyers and piece together the best run.
-            </Text>
-          </View>
-
-          {/* Composer Input Card */}
-          <View style={styles.composerCard}>
-            <View style={styles.composerCardHeader}>
-              <Ionicons name="sparkles" size={13} color="#D8F36A" />
-              <Text style={styles.composerCardTag}>WHAT'S ON YOUR LIST?</Text>
-            </View>
-
-            <TextInput
-              style={styles.composerInput}
-              multiline
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Ask for Pepsi, Coke, milk, bread and eggs..."
-              placeholderTextColor="rgba(255, 255, 255, 0.45)"
-            />
-
-            {/* Controls Bar inside card */}
-            <View style={styles.composerCardBottomBar}>
-              <View style={styles.speakRow}>
-                <TouchableOpacity
-                  style={styles.micCircleBtn}
-                  activeOpacity={0.7}
-                  onPress={() => showToast('Voice Search', 'Voice recognition listening...')}
-                >
-                  <Feather name="mic" size={16} color="#D8F36A" />
-                </TouchableOpacity>
-                <Text style={styles.speakHintText}>Type or speak</Text>
-              </View>
-
-              <TouchableOpacity
-                style={styles.submitCtaBtn}
-                activeOpacity={0.85}
-                onPress={() => handleSubmitSearch()}
-                accessibilityLabel="Submit shopping request"
-              >
-                <Text style={styles.submitCtaText}>Submit ↗</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Suggested Demo Prompts */}
-          <View style={styles.suggestedPromptsSection}>
-            <Text style={styles.suggestedHeading}>TRY ASKING</Text>
-            <TouchableOpacity
-              style={styles.suggestedPromptPill}
-              activeOpacity={0.7}
-              onPress={() => handleSubmitSearch('Pepsi, Coke, milk, bread and eggs')}
-            >
-              <Ionicons name="flash-outline" size={14} color="#D8F36A" />
-              <Text style={styles.suggestedPromptText}>
-                Pepsi, Coke, milk, bread and eggs
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.suggestedPromptPill}
-              activeOpacity={0.7}
-              onPress={() => handleSubmitSearch('Pantry staples under $20')}
-            >
-              <Ionicons name="flash-outline" size={14} color="#D8F36A" />
-              <Text style={styles.suggestedPromptText}>
-                Pantry essentials & breakfast under $20
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Footer Note */}
-          <Text style={styles.composerDisclaimer}>
-            Sample flyer · Demo offers, not live prices
-          </Text>
-        </ScrollView>
-      </View>
+      <AiHomeComposer
+        query={searchQuery}
+        onChangeQuery={setSearchQuery}
+        onSubmit={handleSubmitSearch}
+        onBack={onBack}
+        onVoiceSearch={() => showToast('Voice Search', 'Voice recognition listening...')}
+      />
     );
   }
 
@@ -399,217 +273,6 @@ export const AiScreen: React.FC<AiScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  // ==========================
-  // COMPOSER STYLES (67:1435)
-  // ==========================
-  composerDarkContainer: {
-    flex: 1,
-    backgroundColor: '#073D37',
-  },
-  composerSafeHeader: {
-    backgroundColor: '#073D37',
-  },
-  composerHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-  },
-  backShoppingBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  backShoppingText: {
-    color: '#D8F36A',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  aiLogoGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  aiLogoText: {
-    fontFamily: 'serif',
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.5,
-  },
-  aiBadgePill: {
-    backgroundColor: '#D8F36A',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 6,
-  },
-  aiBadgeText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#073D37',
-  },
-  composerLocationPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    gap: 4,
-  },
-  composerLocationText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  composerScroll: {
-    flex: 1,
-  },
-  composerScrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-  },
-  composerHero: {
-    alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 24,
-  },
-  centerpieceImage: {
-    width: 280,
-    height: 120,
-    marginBottom: 16,
-  },
-  composerDisplayWhite: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.8,
-    textAlign: 'center',
-    lineHeight: 38,
-  },
-  composerDisplayChartreuse: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: '#D8F36A',
-    letterSpacing: -0.8,
-    textAlign: 'center',
-    lineHeight: 38,
-    marginBottom: 10,
-  },
-  composerHeroSubtext: {
-    fontSize: 14,
-    color: '#A5C4BD',
-    textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 16,
-  },
-  composerCard: {
-    backgroundColor: '#0A4A43',
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: '#0F6258',
-    padding: 18,
-    marginBottom: 20,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  composerCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
-  },
-  composerCardTag: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#D8F36A',
-    letterSpacing: 0.8,
-  },
-  composerInput: {
-    fontSize: 16,
-    color: '#FFFFFF',
-    minHeight: 80,
-    textAlignVertical: 'top',
-    lineHeight: 22,
-  },
-  composerCardBottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.1)',
-    paddingTop: 12,
-    marginTop: 6,
-  },
-  speakRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  micCircleBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  speakHintText: {
-    fontSize: 12,
-    color: '#A5C4BD',
-  },
-  submitCtaBtn: {
-    backgroundColor: '#D8F36A',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    shadowColor: '#D8F36A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-  },
-  submitCtaText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#073D37',
-  },
-  suggestedPromptsSection: {
-    marginBottom: 24,
-  },
-  suggestedHeading: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#7AA39B',
-    letterSpacing: 0.8,
-    marginBottom: 10,
-    paddingLeft: 4,
-  },
-  suggestedPromptPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: 8,
-    gap: 8,
-  },
-  suggestedPromptText: {
-    fontSize: 13,
-    color: '#E0EDE8',
-    fontWeight: '500',
-  },
-  composerDisclaimer: {
-    fontSize: 11,
-    color: '#658D84',
-    textAlign: 'center',
-    marginTop: 10,
-  },
-
   // ==========================
   // RESULTS STYLES (67:955)
   // ==========================

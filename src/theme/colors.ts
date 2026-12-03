@@ -46,6 +46,20 @@ export const colors = {
   dealChipBg: '#FFF0F0',        // Light pink/red background for flyer deal chips
   textMutedDark: '#697773',     // Darker muted text for search placeholder & metadata
   tabBarBg: 'rgba(241, 241, 241, 0.94)', // Translucent floating dock background
+
+  // AI Home (Figma 67:1435)
+  aiSkyTop: '#A9CCB0',          // Background gradient stops, top to bottom
+  aiSkyUpper: '#B6DDA4',
+  aiSkyMiddle: '#CAE5B9',
+  aiSkyLower: '#EDF6E6',
+  aiSkyBottom: '#FFFFFF',
+  aiGlowCenter: '#E4F9B6',      // Radial glow over the gradient
+  aiGlowEdge: '#D2ECB9',
+  aiInk: '#234D39',             // Labels on the AI home screen
+  aiInkMuted: '#496B50',        // Search placeholder
+  aiBackButton: '#D8EBCB',
+  aiComposer: '#A9D391',        // Composer toolbar tray
+  aiInputBorder: '#C9DDBE',
 } as const;
 
 export type ColorToken = keyof typeof colors;
