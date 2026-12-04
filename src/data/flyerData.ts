@@ -5,8 +5,9 @@ export interface Product {
   name: string;
   brand: string;
   description: string;
-  regularPrice: number;
-  offerPrice: number;
+  /** Null when the flyer shows the product without a price. */
+  regularPrice: number | null;
+  offerPrice: number | null;
   image: ImageSourcePropType;
   category: string;
   unit?: string;

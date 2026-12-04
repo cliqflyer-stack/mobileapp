@@ -142,12 +142,11 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   const displayProduct = product || activeProduct;
   if (!displayProduct) return null;
 
+  // Either price is null when the flyer shows the product without one.
+  const { offerPrice, regularPrice } = displayProduct;
   const discountPercent =
-    displayProduct.regularPrice > 0
-      ? Math.max(
-          0,
-          Math.round((1 - displayProduct.offerPrice / displayProduct.regularPrice) * 100)
-        )
+    offerPrice !== null && regularPrice !== null && regularPrice > 0
+      ? Math.max(0, Math.round((1 - offerPrice / regularPrice) * 100))
       : 0;
 
   const options = displayProduct.options ?? [];
@@ -222,9 +221,11 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
             </Text>
 
             <View style={styles.priceRow}>
-              <Text style={styles.offerPriceText}>${displayProduct.offerPrice.toFixed(2)}</Text>
-              {displayProduct.regularPrice > displayProduct.offerPrice && (
-                <Text style={styles.regularPriceText}>${displayProduct.regularPrice.toFixed(2)}</Text>
+              <Text style={styles.offerPriceText}>
+                {offerPrice !== null ? `$${offerPrice.toFixed(2)}` : 'See in store'}
+              </Text>
+              {offerPrice !== null && regularPrice !== null && regularPrice > offerPrice && (
+                <Text style={styles.regularPriceText}>${regularPrice.toFixed(2)}</Text>
               )}
               {discountPercent > 0 && (
                 <View style={styles.discountBadge}>
