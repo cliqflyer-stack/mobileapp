@@ -1,0 +1,26 @@
+/** Sizes of the search, deal results and deal details screens (Figma 8:28181, 370:4 and 8:28437, 402pt wide). */
+export const search = {
+  gutter: 24,
+  resultsGutter: 20,
+  touch: 44,
+  field: { height: 48, radius: 14, icon: 18 },
+  chipHeight: 26,
+  pillHeight: 36,
+  iconTile: 42,
+  offerThumb: { width: 96, height: 104 },
+  addButton: 36,
+  hero: 180,
+  action: 50,
+  tagHeight: 25,
+  type: {
+    tiny: 11,
+    small: 12,
+    body: 14,
+    name: 16,
+    section: 18,
+    heading: 23,
+    title: 29,
+    price: 28,
+    heroPrice: 52,
+  },
+} as const;

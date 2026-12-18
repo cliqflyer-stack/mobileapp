@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors, typography, spacing, radii } from '../../theme';
+import { colors, radii } from '../../theme';
 
 interface ChipProps {
   label: string;

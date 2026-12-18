@@ -3,16 +3,22 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-nati
 import { colors, radii, spacing } from '../../theme';
 
 export type ScreenId =
-  | 'welcome'
   | 'neighborhood'
   | 'create_account'
   | 'sign_in_options'
   | 'email_sign_in'
   | 'forgot_password'
+  | 'reset_password'
+  | 'account'
   | 'explore'
   | 'store_flyer'
+  | 'store'
+  | 'search'
+  | 'search_results'
+  | 'deal'
   | 'map'
-  | 'ai';
+  | 'ai'
+  | 'list';
 
 interface ScreenSwitcherProps {
   currentScreen: ScreenId;
@@ -20,16 +26,18 @@ interface ScreenSwitcherProps {
 }
 
 const SCREENS: { id: ScreenId; label: string }[] = [
-  { id: 'welcome', label: '1. Welcome' },
   { id: 'neighborhood', label: '2. Location' },
   { id: 'create_account', label: '3. Create' },
   { id: 'sign_in_options', label: '4. Options' },
   { id: 'email_sign_in', label: '5. Email' },
-  { id: 'forgot_password', label: '6. Reset' },
+  { id: 'forgot_password', label: '6. Forgot' },
+  { id: 'reset_password', label: '6b. Reset' },
   { id: 'explore', label: '7. Explore' },
+  { id: 'account', label: '7b. Account' },
   { id: 'store_flyer', label: '8. Store Flyer' },
   { id: 'map', label: '9. Map' },
   { id: 'ai', label: '10. AI Concierge' },
+  { id: 'list', label: '11. List' },
 ];
 
 export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({

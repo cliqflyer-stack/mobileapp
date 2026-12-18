@@ -6,6 +6,7 @@ export const radii = {
   lg: 16,
   xl: 20,
   '2xl': 24,
+  '3xl': 28, // Hero artwork card
   full: 9999, // Pill shapes
 } as const;
 

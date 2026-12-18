@@ -3,12 +3,16 @@ import {
   View,
   Text,
   StyleSheet,
-  Image,
   ImageSourcePropType,
+  StyleProp,
   TouchableOpacity,
+  ViewStyle,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { colors, radii, spacing } from '../../theme';
+import { SvgXml } from 'react-native-svg';
+import { CachedImage } from './CachedImage';
+import { colors, radii, shadows, spacing } from '../../theme';
+import { useInterFonts } from '../../hooks/useInterFonts';
+import * as icons from '../home/homeIcons';
 
 export interface FlyerDeal {
   title: string;
@@ -29,7 +33,12 @@ export interface FlyerCardProps {
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
   onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
 }
+
+/** Header height: 40pt logo plus 12pt above and below. */
+const HEADER_HEIGHT = 64;
+const HEART_TARGET = 44;
 
 export const FlyerCard: React.FC<FlyerCardProps> = ({
   storeName,
@@ -45,9 +54,11 @@ export const FlyerCard: React.FC<FlyerCardProps> = ({
   isFavorite: controlledFavorite,
   onToggleFavorite,
   onPress,
+  style,
 }) => {
   const [internalFavorite, setInternalFavorite] = useState(false);
   const isFav = controlledFavorite !== undefined ? controlledFavorite : internalFavorite;
+  const fonts = useInterFonts();
 
   const handleFavoritePress = () => {
     if (onToggleFavorite) {
@@ -58,102 +69,108 @@ export const FlyerCard: React.FC<FlyerCardProps> = ({
   };
 
   return (
-    <TouchableOpacity
-      activeOpacity={onPress ? 0.95 : 1}
-      onPress={onPress}
-      style={styles.cardContainer}
-    >
-      {/* Store Header */}
-      <View style={styles.headerRow}>
-        {/* Store Logo Circle */}
-        <View style={[styles.storeLogoCircle, { backgroundColor: storeLogoBg }]}>
-          <Text style={[styles.storeLogoText, { color: storeLogoColor }]}>
-            {storeInitial}
-          </Text>
-        </View>
+    <View style={[styles.cardContainer, style]}>
+      <TouchableOpacity
+        activeOpacity={onPress ? 0.95 : 1}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${storeName} flyer, ${flyerSubtitle}`}
+      >
+        {/* Store Header */}
+        <View style={styles.headerRow}>
+          <View style={[styles.storeLogoCircle, { backgroundColor: storeLogoBg }]}>
+            <Text style={[styles.storeLogoText, fonts.extraBold, { color: storeLogoColor }]}>
+              {storeInitial}
+            </Text>
+          </View>
 
-        {/* Store Meta */}
-        <View style={styles.metaContainer}>
-          <View style={styles.storeNameRow}>
-            <Text style={styles.storeNameText}>{storeName}</Text>
-            {badgeText && (
-              <View
-                style={[
-                  styles.badgePill,
-                  badgeVariant === 'dark' ? styles.badgeDark : styles.badgeLime,
-                ]}
-              >
-                <Text
+          <View style={styles.metaContainer}>
+            <View style={styles.storeNameRow}>
+              <Text style={[styles.storeNameText, fonts.bold]} numberOfLines={1}>
+                {storeName}
+              </Text>
+              {!!badgeText && (
+                <View
                   style={[
-                    styles.badgeText,
-                    badgeVariant === 'dark' ? styles.badgeTextDark : styles.badgeTextLime,
+                    styles.badgePill,
+                    badgeVariant === 'dark' ? styles.badgeDark : styles.badgeLime,
                   ]}
                 >
-                  {badgeText}
-                </Text>
-              </View>
-            )}
-          </View>
-          <Text style={styles.subtitleText}>{flyerSubtitle}</Text>
-        </View>
-
-        {/* Heart Favorite Button */}
-        <TouchableOpacity
-          onPress={handleFavoritePress}
-          activeOpacity={0.7}
-          style={styles.favoriteButton}
-          accessibilityLabel={`Favorite ${storeName}`}
-        >
-          <Feather
-            name={isFav ? 'heart' : 'heart'}
-            size={20}
-            color={isFav ? colors.error : colors.primaryDark}
-            style={isFav ? styles.filledHeart : undefined}
-          />
-        </TouchableOpacity>
-      </View>
-
-      {/* Flyer Image Container */}
-      <View style={[styles.imageWrapper, { height: imageHeight }]}>
-        <Image
-          source={imageSource}
-          style={styles.flyerImage}
-          resizeMode="cover"
-        />
-      </View>
-
-      {/* Deal Strip (Chips) */}
-      {deals.length > 0 && (
-        <View style={styles.dealsStrip}>
-          {deals.map((deal, index) => (
-            <View key={index} style={styles.dealChip}>
-              <Text style={styles.dealTitle}>{deal.title}</Text>
-              <Text style={styles.dealPrice}>{deal.price}</Text>
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      fonts.bold,
+                      badgeVariant === 'dark' ? styles.badgeTextDark : styles.badgeTextLime,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {badgeText}
+                  </Text>
+                </View>
+              )}
             </View>
-          ))}
+            <Text style={[styles.subtitleText, fonts.regular]} numberOfLines={1}>
+              {flyerSubtitle}
+            </Text>
+          </View>
         </View>
-      )}
-    </TouchableOpacity>
+
+        {/* Flyer Image Container */}
+        <View style={[styles.imageWrapper, { height: imageHeight }]}>
+          <CachedImage
+            source={imageSource}
+            style={styles.flyerImage}
+            contentFit="cover"
+            contentPosition="top"
+          />
+        </View>
+
+        {/* Deal Strip (Chips) */}
+        {deals.length > 0 && (
+          <View style={styles.dealsStrip}>
+            {deals.map((deal, index) => (
+              <View key={index} style={styles.dealChip}>
+                <Text style={[styles.dealTitle, fonts.bold]} numberOfLines={1}>
+                  {deal.title}
+                </Text>
+                <Text style={[styles.dealPrice, fonts.extraBold]}>{deal.price}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </TouchableOpacity>
+
+      {/* A sibling of the card button, so screen readers can reach both. */}
+      <TouchableOpacity
+        onPress={handleFavoritePress}
+        activeOpacity={0.7}
+        style={styles.favoriteButton}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isFav }}
+        accessibilityLabel={`Favorite ${storeName}`}
+      >
+        <SvgXml xml={isFav ? icons.heartFilled : icons.heart} />
+      </TouchableOpacity>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   cardContainer: {
     backgroundColor: colors.surfaceWhite,
-    borderRadius: 20,
+    borderRadius: radii.xl,
     overflow: 'hidden',
     marginBottom: spacing.lg,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    ...shadows.card,
   },
   headerRow: {
+    height: HEADER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 10,
+    paddingLeft: 14,
+    // Leaves room for the heart.
+    paddingRight: 44,
   },
   storeLogoCircle: {
     width: 40,
@@ -164,11 +181,10 @@ const styles = StyleSheet.create({
   },
   storeLogoText: {
     fontSize: 16,
-    fontWeight: '800',
   },
   metaContainer: {
     flex: 1,
-    marginLeft: 10,
+    gap: 1,
   },
   storeNameRow: {
     flexDirection: 'row',
@@ -176,8 +192,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   storeNameText: {
+    flexShrink: 1,
     fontSize: 15,
-    fontWeight: '700',
     color: colors.primaryDark,
   },
   badgePill: {
@@ -193,7 +209,6 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 9,
-    fontWeight: '700',
   },
   badgeTextLime: {
     color: colors.primaryDark,
@@ -204,21 +219,20 @@ const styles = StyleSheet.create({
   subtitleText: {
     fontSize: 11,
     color: colors.textMutedDark,
-    marginTop: 2,
   },
   favoriteButton: {
-    width: 32,
-    height: 32,
+    position: 'absolute',
+    top: (HEADER_HEIGHT - HEART_TARGET) / 2,
+    right: 2,
+    width: HEART_TARGET,
+    height: HEART_TARGET,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  filledHeart: {
-    // For visual toggle
   },
   imageWrapper: {
     width: '100%',
     overflow: 'hidden',
-    backgroundColor: '#EAEAEA',
+    backgroundColor: colors.backgroundSubtle,
   },
   flyerImage: {
     width: '100%',
@@ -227,29 +241,30 @@ const styles = StyleSheet.create({
   dealsStrip: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    columnGap: 8,
+    rowGap: 6,
     paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 14,
-    backgroundColor: colors.surfaceWhite,
   },
   dealChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    maxWidth: '100%',
     backgroundColor: colors.dealChipBg,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
   },
   dealTitle: {
+    flexShrink: 1,
+    maxWidth: 140,
     fontSize: 11,
-    fontWeight: '700',
     color: colors.brandRed,
   },
   dealPrice: {
     fontSize: 11,
-    fontWeight: '800',
     color: colors.primaryDark,
   },
 });

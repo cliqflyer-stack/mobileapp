@@ -1,36 +1,77 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
 import { colors, spacing } from '../theme';
 import {
   AppHeader,
   Button,
   Input,
   CalloutCard,
+  FormMessage,
   ScreenWrapper,
 } from '../components/ui';
+import { useAuth } from '../context/AuthContext';
+import { ApiError } from '../services/http';
+import type { SessionUser } from '../services/session';
+import { validateEmail } from '../services/validation';
 
 interface EmailSignInScreenProps {
   onBack: () => void;
-  onSignIn: (data: { email: string }) => void;
+  onSuccess: (user: SessionUser) => void;
   onForgotPassword: () => void;
   onUseAnotherMethod: () => void;
   onCreateAccount: () => void;
+  /** A confirmation to show on top, e.g. after a password reset. */
+  successNotice?: string | null;
 }
+
+const INVALID_LOGIN = 'Incorrect email or password.';
 
 export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
   onBack,
-  onSignIn,
+  onSuccess,
   onForgotPassword,
   onUseAnotherMethod,
   onCreateAccount,
+  successNotice,
 }) => {
+  const { signInWithEmail } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [emailError, setEmailError] = useState<string | undefined>();
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  const submit = async () => {
+    if (busy) return;
+    const emailProblem = validateEmail(email);
+    setEmailError(emailProblem);
+    setFormError(null);
+    if (emailProblem) return;
+    if (!password) {
+      setFormError('Enter your password.');
+      return;
+    }
+    setBusy(true);
+    try {
+      onSuccess(await signInWithEmail(email, password));
+    } catch (err) {
+      // 401 gets one deliberately vague message: it must not reveal whether the email exists.
+      setFormError(
+        err instanceof ApiError
+          ? err.status === 401
+            ? INVALID_LOGIN
+            : err.message
+          : 'Something went wrong. Please try again.',
+      );
+      setBusy(false);
+    }
+  };
 
   return (
     <ScreenWrapper>
-      {/* Top Branding (flip + YOUR EVERYDAY ADVANTAGE) + Nav back to Sign-in options */}
-      <AppHeader onBack={onBack} backLabel="Sign-in options" rightAction="none" />
+      {/* Top Branding (Swippe + YOUR EVERYDAY ADVANTAGE) + Nav back to Sign-in options */}
+      <AppHeader onBack={onBack} backLabel="Back" rightAction="none" />
 
       {/* Screen Title */}
       <View style={styles.titleSection}>
@@ -39,8 +80,10 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
 
       {/* Subtitle */}
       <Text style={styles.subtitleText}>
-        Your next great find is waiting. Let's get you back to your savings.
+        Your next great find is waiting. Let&apos;s get you back to your savings.
       </Text>
+
+      {successNotice ? <FormMessage tone="success" message={successNotice} style={styles.notice} /> : null}
 
       {/* Form Fields */}
       <View style={styles.formContainer}>
@@ -48,17 +91,36 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
           label="Email"
           placeholder="you@example.com"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(v) => {
+            setEmail(v);
+            setEmailError(undefined);
+            setFormError(null);
+          }}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="username"
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          error={emailError}
         />
 
         <Input
+          ref={passwordRef}
           label="Password"
           placeholder="Enter your password"
           value={password}
-          onChangeText={setPassword}
+          onChangeText={(v) => {
+            setPassword(v);
+            setFormError(null);
+          }}
           isPassword
+          autoComplete="current-password"
+          textContentType="password"
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          maxLength={72}
         />
 
         {/* Forgot password link */}
@@ -66,10 +128,14 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
           onPress={onForgotPassword}
           activeOpacity={0.7}
           style={styles.forgotPasswordContainer}
+          accessibilityRole="link"
+          accessibilityLabel="Forgot password"
         >
           <Text style={styles.forgotPasswordText}>Forgot password?</Text>
         </TouchableOpacity>
       </View>
+
+      {formError ? <FormMessage tone="error" message={formError} style={styles.notice} /> : null}
 
       {/* Primary Sign In Button */}
       <View style={styles.actionSection}>
@@ -79,7 +145,8 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
           arrowPosition="left"
           variant="primary"
           style={styles.signInButton}
-          onPress={() => onSignIn({ email })}
+          loading={busy}
+          onPress={submit}
         />
 
         {/* Use another sign-in method link */}
@@ -102,8 +169,8 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
       {/* Bottom Create Account Link */}
       <View style={styles.bottomLinkContainer}>
         <Text style={styles.bottomPrompt}>
-          New to flip?{' '}
-          <Text style={styles.createAccountLink} onPress={onCreateAccount}>
+          New to Swippe?{' '}
+          <Text style={styles.createAccountLink} onPress={onCreateAccount} accessibilityRole="link">
             Create an account
           </Text>
         </Text>
@@ -113,6 +180,10 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
+  notice: {
+    marginBottom: spacing.md,
+  },
+
   titleSection: {
     marginTop: spacing.sm,
     marginBottom: spacing.xs,

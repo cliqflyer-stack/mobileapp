@@ -1,174 +1,103 @@
-import { ImageSourcePropType } from 'react-native';
-
-export interface AlternativeStoreOffer {
-  storeName: string;
-  distance: string;
-  price: number;
-  currency: string;
-}
-
-export interface BestStoreOffer {
-  storeName: string;
-  distance: string;
-  flyerDates: string;
-  isLowest: boolean;
-}
-
-export interface AiProductComparison {
-  id: string;
-  name: string;
-  packageSize: string;
-  lowestPrice: number;
-  currency: string;
-  packshotImage: ImageSourcePropType;
-  bestOffer: BestStoreOffer;
-  alternatives: AlternativeStoreOffer[];
+/**
+ * Contract of POST /api/v1/ai/search (api/src/services/ai-search/search.ts). Prices are integer
+ * cents with a currency code; the server decides what is current and which offer is lowest.
+ */
+export interface AiOffer {
+  merchantId: string;
+  merchantName: string;
+  storeName: string | null;
+  city: string | null;
+  distanceKm: number | null;
+  priceCents: number | null;
   flyerId: string;
+  flyerTitle: string;
+  validFrom: string | null;
+  validTo: string | null;
 }
 
-export interface BasketSummary {
+/** A further product that fits an item, listed under the best match. */
+export interface AiProductOption {
+  product: AiProductMatch['product'];
+  priceCents: number | null;
+  regularPriceCents: number | null;
+  offer: AiOffer;
+}
+
+export interface AiProductMatch {
+  itemId: string;
+  label: string;
+  product: { id: string; name: string; brand: string; unit: string; imageUrl: string };
+  priceCents: number | null;
+  regularPriceCents: number | null;
+  currency: string;
+  best: AiOffer;
+  alternatives: AiOffer[];
+  /** Stores compared, the best one included. */
+  compared: number;
+  isLowest: boolean;
+  /** Other products that fit the item. Missing from older servers and the offline fallback. */
+  others?: AiProductOption[];
+}
+
+/** An option in the shape of a match, so it gets the same card. */
+export function optionAsMatch(match: AiProductMatch, option: AiProductOption): AiProductMatch {
+  return {
+    itemId: match.itemId,
+    label: match.label,
+    product: option.product,
+    priceCents: option.priceCents,
+    regularPriceCents: option.regularPriceCents,
+    currency: match.currency,
+    best: option.offer,
+    alternatives: [],
+    compared: 1,
+    isLowest: false,
+  };
+}
+
+export interface AiBasket {
   itemCount: number;
   storesCount: number;
-  totalPrice: number;
+  totalCents: number;
   currency: string;
-  items: {
-    name: string;
-    storeName: string;
-    price: number;
-  }[];
+  items: { itemId: string; name: string; merchantName: string; priceCents: number }[];
 }
 
-export interface AiSearchResultResponse {
+export interface AiSearchResponse {
   query: string;
-  detectedTags: string[];
+  status: 'ok' | 'partial' | 'none' | 'no_items';
+  engine: 'ai' | 'rules';
+  items: { id: string; label: string }[];
   assistantTitle: string;
   assistantSummary: string;
   disclaimer: string;
-  products: AiProductComparison[];
-  basket: BasketSummary;
-  suggestedQuestions: string[];
+  matches: AiProductMatch[];
+  notFound: { itemId: string; label: string }[];
+  basket: AiBasket | null;
+  shopOnlyAt: { merchantId: string; name: string } | null;
+  /** The request as a whole found nothing; these match single words in it. */
+  matchedBy?: 'keywords';
+  /** Set by the app, not the API: smart search failed and these came from readable flyers. */
+  offline?: boolean;
 }
 
-export const DEFAULT_AI_SEARCH_RESULT: AiSearchResultResponse = {
-  query: 'Pepsi, Coke, milk, bread and eggs',
-  detectedTags: ['Pepsi', 'Coke', 'Milk', 'Bread', 'Eggs'],
-  assistantTitle: 'Five finds, brought together.',
-  assistantSummary:
-    "I've compared current flyers across Markham stores. Here are the best matches for each item on your list, along with alternative stores nearby.",
-  disclaimer: 'Demo query: live prices are samples from weekly flyers.',
-  products: [
-    {
-      id: 'pepsi',
-      name: 'Pepsi 12 × 355 mL',
-      packageSize: '12-can pack',
-      lowestPrice: 5.99,
-      currency: 'CAD',
-      packshotImage: require('../../assets/images/ai/pepsi_pack.png'),
-      bestOffer: {
-        storeName: 'No Frills',
-        distance: '1.2 km',
-        flyerDates: 'OCT 24 – OCT 30',
-        isLowest: true,
-      },
-      alternatives: [
-        { storeName: 'FreshCo', distance: '2.1 km', price: 6.49, currency: 'CAD' },
-        { storeName: 'Walmart', distance: '2.4 km', price: 6.97, currency: 'CAD' },
-      ],
-      flyerId: 'no_frills',
-    },
-    {
-      id: 'coke',
-      name: 'Coca-Cola Original 12 × 355 mL',
-      packageSize: '12-can pack',
-      lowestPrice: 6.49,
-      currency: 'CAD',
-      packshotImage: require('../../assets/images/ai/coke_pack.png'),
-      bestOffer: {
-        storeName: 'FreshCo',
-        distance: '2.1 km',
-        flyerDates: 'OCT 24 – OCT 30',
-        isLowest: true,
-      },
-      alternatives: [
-        { storeName: 'No Frills', distance: '1.2 km', price: 6.99, currency: 'CAD' },
-        { storeName: 'Walmart', distance: '2.4 km', price: 6.97, currency: 'CAD' },
-      ],
-      flyerId: 'freshco',
-    },
-    {
-      id: 'milk',
-      name: 'Sealtest 2% Partly Skimmed Milk',
-      packageSize: '4 L bag',
-      lowestPrice: 5.89,
-      currency: 'CAD',
-      packshotImage: require('../../assets/images/ai/milk_pack.png'),
-      bestOffer: {
-        storeName: 'No Frills',
-        distance: '1.2 km',
-        flyerDates: 'OCT 24 – OCT 30',
-        isLowest: true,
-      },
-      alternatives: [
-        { storeName: "Longo's", distance: '1.8 km', price: 6.29, currency: 'CAD' },
-        { storeName: 'Shoppers', distance: '0.8 km', price: 6.49, currency: 'CAD' },
-      ],
-      flyerId: 'no_frills',
-    },
-    {
-      id: 'bread',
-      name: 'Wonder White Sliced Bread',
-      packageSize: '675 g',
-      lowestPrice: 2.79,
-      currency: 'CAD',
-      packshotImage: require('../../assets/images/ai/bread_pack.png'),
-      bestOffer: {
-        storeName: 'Walmart',
-        distance: '2.4 km',
-        flyerDates: 'OCT 24 – OCT 30',
-        isLowest: true,
-      },
-      alternatives: [
-        { storeName: 'FreshCo', distance: '2.1 km', price: 2.99, currency: 'CAD' },
-        { storeName: 'No Frills', distance: '1.2 km', price: 3.19, currency: 'CAD' },
-      ],
-      flyerId: 'walmart',
-    },
-    {
-      id: 'eggs',
-      name: 'Burnbrae Farms Large White Eggs',
-      packageSize: '12-pack (1 dozen)',
-      lowestPrice: 3.29,
-      currency: 'CAD',
-      packshotImage: require('../../assets/images/ai/eggs_pack.png'),
-      bestOffer: {
-        storeName: 'No Frills',
-        distance: '1.2 km',
-        flyerDates: 'OCT 24 – OCT 30',
-        isLowest: true,
-      },
-      alternatives: [
-        { storeName: 'FreshCo', distance: '2.1 km', price: 3.69, currency: 'CAD' },
-        { storeName: 'Shoppers', distance: '0.8 km', price: 3.99, currency: 'CAD' },
-      ],
-      flyerId: 'no_frills',
-    },
-  ],
-  basket: {
-    itemCount: 5,
-    storesCount: 3,
-    totalPrice: 24.45,
-    currency: 'CAD',
-    items: [
-      { name: 'Pepsi 12 × 355 mL', storeName: 'No Frills', price: 5.99 },
-      { name: 'Coca-Cola 12 × 355 mL', storeName: 'FreshCo', price: 6.49 },
-      { name: 'Sealtest 2% Milk 4 L', storeName: 'No Frills', price: 5.89 },
-      { name: 'Wonder White Bread 675 g', storeName: 'Walmart', price: 2.79 },
-      { name: 'Burnbrae Eggs Large 12pk', storeName: 'No Frills', price: 3.29 },
-    ],
-  },
-  suggestedQuestions: [
-    'Can I get everything at one store?',
-    'What if I shop only at No Frills?',
-    'Are there any coupons available?',
-  ],
+export const formatMoney = (cents: number): string => (cents / 100).toFixed(2);
+
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const shortDate = (iso: string) => {
+  const d = new Date(iso);
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 };
+
+/** "OCT 24 – OCT 30", "Until OCT 30" or null when the flyer has no dates. */
+export function formatFlyerDates(offer: Pick<AiOffer, 'validFrom' | 'validTo'>): string | null {
+  if (offer.validFrom && offer.validTo) return `${shortDate(offer.validFrom)} – ${shortDate(offer.validTo)}`;
+  if (offer.validTo) return `Until ${shortDate(offer.validTo)}`;
+  return null;
+}
+
+/** "No Frills · Markham · 1.2 km", leaving out whatever the server does not know. */
+export function describeOffer(offer: AiOffer): string {
+  const parts = [offer.merchantName, offer.city, offer.distanceKm == null ? null : `${offer.distanceKm} km`];
+  return parts.filter(Boolean).join(' · ');
+}

@@ -3,16 +3,20 @@ import {
   View,
   Text,
   StyleSheet,
-  Image,
   ImageSourcePropType,
   TouchableOpacity,
 } from 'react-native';
+import { CachedImage } from './CachedImage';
 import { Feather } from '@expo/vector-icons';
-import { colors, spacing } from '../../theme';
+import { SvgXml } from 'react-native-svg';
+import { colors, radii, shadows, spacing } from '../../theme';
+import { useInterFonts } from '../../hooks/useInterFonts';
+import * as icons from '../home/homeIcons';
 
 export interface DealTicketProps {
-  productImage: ImageSourcePropType;
-  storeDistance: string;
+  /** Omitted when the deal has no picture. */
+  productImage?: ImageSourcePropType;
+  storeName: string;
   title: string;
   details: string;
   price: string;
@@ -23,7 +27,7 @@ export interface DealTicketProps {
 
 export const DealTicket: React.FC<DealTicketProps> = ({
   productImage,
-  storeDistance,
+  storeName,
   title,
   details,
   price,
@@ -33,6 +37,7 @@ export const DealTicket: React.FC<DealTicketProps> = ({
 }) => {
   const [internalAdded, setInternalAdded] = useState(false);
   const isSelected = controlledAdded !== undefined ? controlledAdded : internalAdded;
+  const fonts = useInterFonts();
 
   const handleAddPress = () => {
     if (onAdd) {
@@ -53,43 +58,49 @@ export const DealTicket: React.FC<DealTicketProps> = ({
         activeOpacity={onPress ? 0.9 : 1}
         onPress={onPress}
         style={styles.innerContent}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={[title, details, price, storeName].filter(Boolean).join(', ')}
       >
         {/* Product image container */}
         <View style={styles.productImageWrapper}>
-          <Image
-            source={productImage}
-            style={styles.productImage}
-            resizeMode="contain"
-          />
+          {productImage ? (
+            <CachedImage source={productImage} style={styles.productImage} contentFit="contain" />
+          ) : (
+            <Feather name="tag" size={24} color={colors.textMuted} />
+          )}
         </View>
 
         {/* Offer Details */}
         <View style={styles.offerDetails}>
-          <Text style={styles.storeDistanceText} numberOfLines={1}>
-            {storeDistance}
-          </Text>
-          <Text style={styles.productTitleText} numberOfLines={1}>
+          {storeName ? (
+            <Text style={[styles.storeNameText, fonts.semiBold]} numberOfLines={1}>
+              {storeName}
+            </Text>
+          ) : null}
+          <Text style={[styles.productTitleText, fonts.semiBold]} numberOfLines={1}>
             {title}
           </Text>
-          <Text style={styles.productDetailsText} numberOfLines={1}>
+          <Text style={[styles.productDetailsText, fonts.regular]} numberOfLines={1}>
             {details}
           </Text>
-          <Text style={styles.priceText}>{price}</Text>
+          <Text style={[styles.priceText, fonts.bold]}>{price}</Text>
         </View>
+      </TouchableOpacity>
 
-        {/* Action Button (plus-circle) */}
-        <TouchableOpacity
-          onPress={handleAddPress}
-          activeOpacity={0.7}
-          style={styles.actionButton}
-          accessibilityLabel={`Add ${title}`}
-        >
-          <Feather
-            name={isSelected ? 'check-circle' : 'plus-circle'}
-            size={24}
-            color={isSelected ? colors.primary : colors.primaryDark}
-          />
-        </TouchableOpacity>
+      {/* Beside the card's own button, not inside it, so screen readers reach both */}
+      <TouchableOpacity
+        onPress={handleAddPress}
+        activeOpacity={0.7}
+        style={styles.actionButton}
+        accessibilityRole="button"
+        accessibilityLabel={isSelected ? `Remove ${title}` : `Add ${title}`}
+        accessibilityState={{ selected: isSelected }}
+      >
+        {isSelected ? (
+          <Feather name="check-circle" size={22} color={colors.primary} />
+        ) : (
+          <SvgXml xml={icons.plusCircle} />
+        )}
       </TouchableOpacity>
     </View>
   );
@@ -98,15 +109,11 @@ export const DealTicket: React.FC<DealTicketProps> = ({
 const styles = StyleSheet.create({
   cardContainer: {
     backgroundColor: colors.surfaceWhite,
-    borderRadius: 20,
-    marginBottom: spacing.md,
+    borderRadius: radii.xl,
+    marginBottom: spacing.lg,
     position: 'relative',
     overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    ...shadows.card,
   },
   leftNotch: {
     position: 'absolute',
@@ -132,8 +139,10 @@ const styles = StyleSheet.create({
   },
   innerContent: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     padding: 14,
+    // Keeps the text clear of the add button.
+    paddingRight: 14 + 22 + 12,
     gap: 12,
   },
   productImageWrapper: {
@@ -148,18 +157,16 @@ const styles = StyleSheet.create({
   },
   offerDetails: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
-  storeDistanceText: {
+  storeNameText: {
     fontSize: 10,
-    fontWeight: '600',
     color: colors.primary,
   },
   productTitleText: {
     fontSize: 14,
-    fontWeight: '600',
     color: colors.primaryDark,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   productDetailsText: {
     fontSize: 11,
@@ -168,13 +175,15 @@ const styles = StyleSheet.create({
   },
   priceText: {
     fontSize: 28,
-    fontWeight: '700',
     color: colors.primaryDark,
-    marginTop: 2,
   },
+  // A 44pt target around the 22pt glyph, which stays at the card's top-right corner.
   actionButton: {
-    width: 32,
-    height: 32,
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },

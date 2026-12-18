@@ -3,3 +3,7 @@ export * from './typography';
 export * from './spacing';
 export * from './radii';
 export * from './aiHome';
+export * from './motion';
+export * from './shadows';
+export * from './lists';
+export * from './search';

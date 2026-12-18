@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '../theme';
@@ -7,25 +7,58 @@ import {
   Button,
   Input,
   CalloutCard,
+  FormMessage,
   ScreenWrapper,
 } from '../components/ui';
+import { authApi } from '../services/authApi';
+import { ApiError } from '../services/http';
+import { validateEmail } from '../services/validation';
 
 interface ForgotPasswordScreenProps {
   onBack: () => void;
-  onSendResetLink: (email: string) => void;
   onBackToSignIn: () => void;
 }
 
+const RESEND_COOLDOWN_SECONDS = 30;
+
 export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   onBack,
-  onSendResetLink,
   onBackToSignIn,
 }) => {
   const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState<string | undefined>();
+  const [formError, setFormError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  const submit = async () => {
+    if (busy || cooldown > 0) return;
+    const problem = validateEmail(email);
+    setEmailError(problem);
+    setFormError(null);
+    if (problem) return;
+    setBusy(true);
+    try {
+      await authApi.forgotPassword(email.trim());
+      setSent(true);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <ScreenWrapper>
-      {/* Top Branding (flip + YOUR EVERYDAY ADVANTAGE) + Nav back to Email sign-in */}
+      {/* Top Branding (Swippe + YOUR EVERYDAY ADVANTAGE) + Nav back to Email sign-in */}
       <AppHeader onBack={onBack} backLabel="Email sign-in" rightAction="none" />
 
       {/* Screen Title */}
@@ -35,7 +68,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
 
       {/* Subtitle */}
       <Text style={styles.subtitleText}>
-        Forgot your password? No worries. We'll help you get back to your account.
+        Forgot your password? No worries. We&apos;ll help you get back to your account.
       </Text>
 
       {/* Hero Visual Card with Centered Mail Badge */}
@@ -44,7 +77,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
           <Ionicons name="mail-outline" size={28} color={colors.primaryDark} />
         </View>
         <Text style={styles.heroCardText}>
-          Enter the email you use for <Text style={styles.boldBrand}>flip</Text>. We'll send you a link to reset your password.
+          Enter the email you use for <Text style={styles.boldBrand}>Swippe</Text>. We&apos;ll send you a link to reset your password.
         </Text>
       </View>
 
@@ -54,21 +87,44 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
           label="Email"
           placeholder="you@example.com"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(v) => {
+            setEmail(v);
+            setEmailError(undefined);
+          }}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          returnKeyType="send"
+          onSubmitEditing={submit}
+          error={emailError}
+          maxLength={254}
         />
       </View>
+
+      {/* The same wording whether or not the email has an account, so it can't be used to find out. */}
+      {sent ? (
+        <FormMessage
+          tone="success"
+          message="If an account exists for that email, we've sent a reset link. It expires in 30 minutes."
+          style={styles.message}
+        />
+      ) : null}
+      {formError ? <FormMessage tone="error" message={formError} style={styles.message} /> : null}
 
       {/* Action Button */}
       <View style={styles.actionSection}>
         <Button
-          label="Send reset link"
+          label={cooldown > 0 ? `Resend in ${cooldown}s` : sent ? 'Resend reset link' : 'Send reset link'}
+          accessibilityLabel={cooldown > 0 ? `Resend reset link, available in ${cooldown} seconds` : undefined}
           showArrow
           arrowPosition="left"
           variant="primary"
           style={styles.sendButton}
-          onPress={() => onSendResetLink(email)}
+          loading={busy}
+          disabled={cooldown > 0}
+          onPress={submit}
         />
       </View>
 
@@ -84,7 +140,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       <View style={styles.bottomLinkContainer}>
         <Text style={styles.bottomPrompt}>
           Remember your password?{' '}
-          <Text style={styles.backLink} onPress={onBackToSignIn}>
+          <Text style={styles.backLink} onPress={onBackToSignIn} accessibilityRole="link">
             Back to sign in
           </Text>
         </Text>
@@ -94,6 +150,10 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
+  message: {
+    marginBottom: spacing.md,
+  },
+
   titleSection: {
     marginTop: spacing.sm,
     marginBottom: spacing.xs,

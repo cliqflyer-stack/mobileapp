@@ -107,4 +107,7 @@ export const typography = {
 export const fontFamilies = {
   interRegular: 'Inter_400Regular',
   interMedium: 'Inter_500Medium',
+  interSemiBold: 'Inter_600SemiBold',
+  interBold: 'Inter_700Bold',
+  interExtraBold: 'Inter_800ExtraBold',
 } as const;

@@ -1,18 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { colors, spacing } from '../theme';
 import {
   AppHeader,
   Button,
   CalloutCard,
+  FormMessage,
   ScreenWrapper,
 } from '../components/ui';
+import { useAuth } from '../context/AuthContext';
+import { ApiError } from '../services/http';
+import type { SessionUser } from '../services/session';
 
 interface SignInOptionsScreenProps {
   onBack: () => void;
-  onContinueWithFacebook: () => void;
-  onContinueWithGoogle: () => void;
-  onContinueWithApple: () => void;
+  /** The person signed in with Google. */
+  onSuccess: (user: SessionUser) => void;
   onContinueWithEmail: () => void;
   onNotNow: () => void;
   onCreateAccount: () => void;
@@ -20,17 +23,33 @@ interface SignInOptionsScreenProps {
 
 export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
   onBack,
-  onContinueWithFacebook,
-  onContinueWithGoogle,
-  onContinueWithApple,
+  onSuccess,
   onContinueWithEmail,
   onNotNow,
   onCreateAccount,
 }) => {
+  const { signInWithGoogle, googleAvailable } = useAuth();
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const google = async () => {
+    if (googleBusy) return;
+    setError(null);
+    setGoogleBusy(true);
+    try {
+      const user = await signInWithGoogle();
+      if (user) onSuccess(user);
+      else setGoogleBusy(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Google sign-in failed. Please try again.');
+      setGoogleBusy(false);
+    }
+  };
+
   return (
     <ScreenWrapper>
-      {/* Top Branding (flip + YOUR EVERYDAY ADVANTAGE) + Nav back to Welcome */}
-      <AppHeader onBack={onBack} backLabel="Welcome" rightAction="none" />
+      {/* Top Branding (Swippe + YOUR EVERYDAY ADVANTAGE) + Nav back to Welcome */}
+      <AppHeader onBack={onBack} backLabel="Back" rightAction="none" />
 
       {/* Main Heading */}
       <View style={styles.titleSection}>
@@ -50,36 +69,45 @@ export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
         style={styles.callout}
       />
 
-      {/* Social & Email Buttons Stack */}
+      {/* Social & Email Buttons Stack. Facebook and Apple are shown but switched off for now. */}
       <View style={styles.buttonsStack}>
         <Button
           label="Continue with Facebook"
+          accessibilityLabel="Continue with Facebook, coming soon"
           variant="social"
           socialType="facebook"
-          onPress={onContinueWithFacebook}
+          disabled
+          onPress={() => undefined}
         />
 
         <Button
           label="Continue with Google"
           variant="social"
           socialType="google"
-          onPress={onContinueWithGoogle}
+          loading={googleBusy}
+          disabled={!googleAvailable}
+          onPress={google}
         />
 
         <Button
           label="Continue with Apple"
+          accessibilityLabel="Continue with Apple, coming soon"
           variant="social"
           socialType="apple"
-          onPress={onContinueWithApple}
+          disabled
+          onPress={() => undefined}
         />
 
         <Button
           label="Continue with email"
           variant="social"
           socialType="email"
+          disabled={googleBusy}
           onPress={onContinueWithEmail}
         />
       </View>
+
+      {error ? <FormMessage tone="error" message={error} style={styles.formMessage} /> : null}
 
       {/* Not now link */}
       <View style={styles.notNowContainer}>
@@ -101,7 +129,7 @@ export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
       {/* Bottom Create Account Link */}
       <View style={styles.bottomLinkContainer}>
         <Text style={styles.bottomPrompt}>
-          New to flip?{' '}
+          New to Swippe?{' '}
           <Text style={styles.createAccountLink} onPress={onCreateAccount}>
             Create an account
           </Text>
@@ -112,6 +140,9 @@ export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
+  formMessage: {
+    marginTop: spacing.md,
+  },
   titleSection: {
     marginTop: spacing.sm,
     marginBottom: spacing.xs,

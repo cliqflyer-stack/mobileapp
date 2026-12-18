@@ -1,21 +1,22 @@
 import React from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  Image,
-  Platform,
-} from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { MapStore } from '../../data/mapStoresData';
-import { colors } from '../../theme';
+import { shortDate } from '../../data/dates';
+import { colors, radii, spacing } from '../../theme';
+import { CachedImage } from '../ui/CachedImage';
+import type { PlacedStore } from './types';
 
 interface StoreDetailPreviewSheetProps {
-  store: MapStore;
+  store: PlacedStore;
   onClose: () => void;
-  onViewFlyer: (store: MapStore) => void;
-  onDirections?: (store: MapStore) => void;
+  onViewFlyer: (flyerId: string) => void;
+  onDirections: (store: PlacedStore) => void;
+}
+
+function endsLabel(validTo: string | null): string | null {
+  if (!validTo) return null;
+  return `Ends ${shortDate(validTo)}`;
 }
 
 export const StoreDetailPreviewSheet: React.FC<StoreDetailPreviewSheetProps> = ({
@@ -24,313 +25,137 @@ export const StoreDetailPreviewSheet: React.FC<StoreDetailPreviewSheetProps> = (
   onViewFlyer,
   onDirections,
 }) => {
+  const insets = useSafeAreaInsets();
+  const { flyer } = store;
+  const where = [store.distance ? `${store.distance} away` : null, store.city].filter(Boolean).join(' · ');
+  const flyerMeta = flyer ? [flyer.subtitle, endsLabel(flyer.validTo)].filter(Boolean).join(' · ') : '';
+
   return (
-    <View style={styles.sheetContainer}>
-      {/* Top Grabber */}
-      <View style={styles.grabberContainer}>
-        <View style={styles.grabberBar} />
-      </View>
-
-      {/* Store Header Row */}
-      <View style={styles.headerRow}>
-        <View style={styles.storeMetaGroup}>
-          <View
-            style={[
-              styles.storeLogoCircle,
-              { backgroundColor: store.logoBg },
-            ]}
-          >
-            <Text
-              style={[
-                styles.storeInitial,
-                { color: store.logoColor || '#FFFFFF' },
-              ]}
-            >
-              {store.initial}
-            </Text>
-          </View>
-
-          <View style={styles.storeTitleGroup}>
-            <View style={styles.storeBadgeRow}>
-              <Text style={styles.storeName}>{store.name}</Text>
-              <View style={styles.categoryPill}>
-                <Text style={styles.categoryText}>{store.category}</Text>
-              </View>
-            </View>
-            <Text style={styles.distanceSubtext}>
-              {store.distance} away · Markham
-            </Text>
-          </View>
+    <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+      <View style={styles.header}>
+        <View style={[styles.logo, { backgroundColor: store.logoBg }]}>
+          <Text style={[styles.initial, { color: store.logoColor }]} numberOfLines={1} allowFontScaling={false}>
+            {store.initial.slice(0, 4)}
+          </Text>
         </View>
-
-        {/* Close Button */}
+        <View style={styles.headerText}>
+          <Text style={styles.name} numberOfLines={2}>
+            {store.name}
+          </Text>
+          <Text style={styles.muted}>{where}</Text>
+        </View>
         <TouchableOpacity
           onPress={onClose}
-          style={styles.closeButton}
-          activeOpacity={0.7}
+          style={styles.close}
+          accessibilityRole="button"
           accessibilityLabel="Close store details"
         >
           <Feather name="x" size={18} color={colors.textDark} />
         </TouchableOpacity>
       </View>
 
-      {/* Address & Hours */}
-      <View style={styles.infoRow}>
-        <Feather name="map-pin" size={14} color={colors.textMutedDark} style={styles.infoIcon} />
-        <Text style={styles.addressText} numberOfLines={1}>
-          {store.address}
+      <View style={styles.addressRow}>
+        <Feather name="map-pin" size={14} color={colors.textMutedDark} />
+        <Text style={styles.address} numberOfLines={2}>
+          {[store.address, store.postalCode].filter(Boolean).join(', ')}
         </Text>
         <TouchableOpacity
-          onPress={() => onDirections?.(store)}
-          activeOpacity={0.7}
-          style={styles.directionsButton}
+          onPress={() => onDirections(store)}
+          style={styles.directions}
+          accessibilityRole="button"
+          accessibilityLabel={`Directions to ${store.name}`}
         >
-          <Ionicons name="navigate-outline" size={13} color="#075E50" />
+          <Ionicons name="navigate-outline" size={14} color={colors.primary} />
           <Text style={styles.directionsText}>Directions</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Flyer Feature Card */}
-      <View style={styles.flyerCard}>
-        <Image
-          source={store.flyer.thumbnail}
-          style={styles.flyerThumbnail}
-          resizeMode="cover"
-        />
-
-        <View style={styles.flyerInfo}>
-          <View style={styles.tagBadge}>
-            <Text style={styles.tagText}>THIS WEEK'S FLYER</Text>
+      {flyer ? (
+        <>
+          <View style={styles.flyer}>
+            <CachedImage source={{ uri: flyer.imageUrl }} style={styles.thumbnail} contentFit="cover" />
+            <View style={styles.flyerText}>
+              <Text style={styles.flyerTitle} numberOfLines={2}>
+                {flyer.title}
+              </Text>
+              {flyerMeta ? <Text style={styles.muted}>{flyerMeta}</Text> : null}
+              {flyer.dealCount > 0 ? (
+                <Text style={styles.deals}>
+                  {flyer.dealCount} {flyer.dealCount === 1 ? 'deal' : 'deals'} inside
+                </Text>
+              ) : null}
+            </View>
           </View>
-          <Text style={styles.flyerTitle} numberOfLines={2}>
-            {store.flyer.title}
-          </Text>
-          <Text style={styles.flyerDates}>{store.flyer.validDates}</Text>
-
-          <View style={styles.dealsCounterRow}>
-            <Ionicons name="pricetag" size={12} color="#075E50" />
-            <Text style={styles.dealsCountText}>{store.flyer.dealCount} deals inside</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Primary Action Button */}
-      <TouchableOpacity
-        style={styles.ctaButton}
-        onPress={() => onViewFlyer(store)}
-        activeOpacity={0.88}
-        accessibilityLabel={`View flyer & deals for ${store.name}`}
-      >
-        <Text style={styles.ctaButtonText}>View flyer & deals →</Text>
-      </TouchableOpacity>
-
-      {/* Disclaimer */}
-      <Text style={styles.disclaimerText}>
-        Sample flyer · Demo offers, not live prices
-      </Text>
+          <TouchableOpacity
+            style={styles.cta}
+            onPress={() => onViewFlyer(flyer.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`View flyer and deals for ${store.name}`}
+          >
+            <Text style={styles.ctaText}>View flyer & deals →</Text>
+          </TouchableOpacity>
+        </>
+      ) : (
+        <Text style={styles.noFlyer}>No current flyer for this store. Check back soon.</Text>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  sheetContainer: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 12,
+  sheet: {
+    backgroundColor: colors.surfaceWhite,
+    borderTopLeftRadius: radii['2xl'],
+    borderTopRightRadius: radii['2xl'],
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
+    gap: spacing.md,
   },
-  grabberContainer: {
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  grabberBar: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#DDE2DD',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 6,
-    marginBottom: 12,
-  },
-  storeMetaGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  storeLogoCircle: {
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  logo: { width: 44, height: 44, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
+  initial: { fontSize: 12, fontWeight: '800' },
+  headerText: { flex: 1 },
+  name: { fontSize: 17, fontWeight: '800', color: colors.primaryDark },
+  muted: { fontSize: 12, color: colors.textMutedDark },
+  close: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    backgroundColor: colors.borderSubtle,
   },
-  storeInitial: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  storeTitleGroup: {
-    flex: 1,
-  },
-  storeBadgeRow: {
+  addressRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  address: { flex: 1, fontSize: 12, color: colors.textMutedDark },
+  directions: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.primaryTint,
   },
-  storeName: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.primaryDark,
-    letterSpacing: -0.3,
-  },
-  categoryPill: {
-    backgroundColor: '#EBF4F0',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  categoryText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#075E50',
-  },
-  distanceSubtext: {
-    fontSize: 13,
-    color: colors.textMutedDark,
-    marginTop: 2,
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F0F2F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 8,
-  },
-  infoRow: {
+  directionsText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  flyer: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8F9F7',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    marginBottom: 14,
-  },
-  infoIcon: {
-    marginRight: 6,
-  },
-  addressText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.textMutedDark,
-  },
-  directionsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginLeft: 8,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    backgroundColor: '#EBF4F0',
-    borderRadius: 6,
-  },
-  directionsText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#075E50',
-  },
-  flyerCard: {
-    flexDirection: 'row',
-    backgroundColor: '#F7F6F2',
-    borderRadius: 16,
-    padding: 12,
-    alignItems: 'center',
-    marginBottom: 16,
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: '#ECEAE2',
+    borderColor: colors.borderLight,
   },
-  flyerThumbnail: {
-    width: 64,
-    height: 80,
-    borderRadius: 8,
-    backgroundColor: '#E0E0E0',
-  },
-  flyerInfo: {
-    flex: 1,
-    marginLeft: 14,
-    justifyContent: 'center',
-  },
-  tagBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#E6F0EB',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginBottom: 4,
-  },
-  tagText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#075E50',
-    letterSpacing: 0.5,
-  },
-  flyerTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.primaryDark,
-    marginBottom: 4,
-    lineHeight: 18,
-  },
-  flyerDates: {
-    fontSize: 11.5,
-    color: colors.textMutedDark,
-    marginBottom: 6,
-  },
-  dealsCounterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  dealsCountText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#075E50',
-  },
-  ctaButton: {
-    backgroundColor: '#075E50',
-    paddingVertical: 14,
-    borderRadius: 24,
+  thumbnail: { width: 56, height: 72, borderRadius: radii.sm, backgroundColor: colors.borderSubtle },
+  flyerText: { flex: 1, justifyContent: 'center', gap: spacing.xs },
+  flyerTitle: { fontSize: 14, fontWeight: '700', color: colors.primaryDark },
+  deals: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  cta: {
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#075E50',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-    marginBottom: 8,
+    borderRadius: radii.full,
+    backgroundColor: colors.primary,
   },
-  ctaButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  disclaimerText: {
-    fontSize: 11,
-    color: '#8C938E',
-    textAlign: 'center',
-    marginTop: 2,
-  },
+  ctaText: { fontSize: 15, fontWeight: '700', color: colors.textInverse },
+  noFlyer: { fontSize: 13, color: colors.textSecondary, paddingVertical: spacing.sm },
 });

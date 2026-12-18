@@ -1,379 +1,273 @@
 import React, { useState } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  Image,
-  TouchableOpacity,
-} from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
-import { AiProductComparison } from '../../data/aiAssistantData';
-import { colors } from '../../theme';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { SvgXml } from 'react-native-svg';
+import { AiProductMatch, describeOffer, formatFlyerDates, formatMoney } from '../../data/aiAssistantData';
+import { CachedImage } from '../ui/CachedImage';
+import { resolveMediaUri } from '../../services/api';
+import { aiHome, colors, fontFamilies, radii, spacing } from '../../theme';
+import * as icons from './aiResultsSvgs';
+
+const { results, touchTarget } = aiHome;
+/** Other stores listed before the "Compare" link expands the rest. */
+const VISIBLE_ALTERNATIVES = 2;
+/** Grows a short control to the 44pt minimum touch target without changing how it looks. */
+const addHitSlop = {
+  top: (touchTarget - results.addHeight) / 2,
+  bottom: (touchTarget - results.addHeight) / 2,
+};
+const footerHitSlop = {
+  top: (touchTarget - results.footerHeight) / 2,
+  bottom: (touchTarget - results.footerHeight) / 2,
+};
 
 interface AiProductComparisonCardProps {
-  product: AiProductComparison;
-  onViewFlyer: (flyerId: string) => void;
-  onAddToCart?: (product: AiProductComparison) => void;
+  match: AiProductMatch;
+  /** Opens the flyer this product was found in; the product is passed so the flyer can focus it. */
+  onViewFlyer: (flyerId: string, productId: string) => void;
+  /** Held by the screen, so the header can count what was added. */
+  isAdded: boolean;
+  onToggleAdd: (match: AiProductMatch) => void;
 }
 
 export const AiProductComparisonCard: React.FC<AiProductComparisonCardProps> = ({
-  product,
+  match,
   onViewFlyer,
-  onAddToCart,
+  isAdded,
+  onToggleAdd,
 }) => {
-  const [isAdded, setIsAdded] = useState(false);
-  const [showAlternatives, setShowAlternatives] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
 
-  const handleAddToggle = () => {
-    setIsAdded(!isAdded);
-    if (!isAdded && onAddToCart) {
-      onAddToCart(product);
-    }
-  };
+  const { product, best, alternatives } = match;
+  const dates = formatFlyerDates(best);
+  const title = [
+    product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) ? product.brand : '',
+    product.name,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const unit = product.unit && product.unit !== 'each' ? product.unit : null;
+  const hasMore = alternatives.length > VISIBLE_ALTERNATIVES;
+  const shownAlternatives = showAll ? alternatives : alternatives.slice(0, VISIBLE_ALTERNATIVES);
 
   return (
-    <View style={styles.cardContainer}>
-      {/* Product Hero Info */}
+    <View style={styles.card}>
       <View style={styles.productRow}>
-        <View style={styles.imageBox}>
-          <Image
-            source={product.packshotImage}
-            style={styles.packshotImage}
-            resizeMode="contain"
-          />
-        </View>
-
-        <View style={styles.productMeta}>
-          <Text style={styles.productName} numberOfLines={2}>
-            {product.name}
-          </Text>
-          <Text style={styles.packageSizeText}>{product.packageSize}</Text>
-
-          <View style={styles.priceRow}>
-            <Text style={styles.priceCurrency}>$</Text>
-            <Text style={styles.priceValue}>{product.lowestPrice.toFixed(2)}</Text>
-            <Text style={styles.priceCode}>{product.currency}</Text>
-            <View style={styles.lowestBadge}>
-              <Text style={styles.lowestBadgeText}>Lowest</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Add CTA */}
-        <TouchableOpacity
-          onPress={handleAddToggle}
-          activeOpacity={0.8}
-          style={[styles.addButton, isAdded && styles.addButtonActive]}
-          accessibilityLabel={isAdded ? 'Added to list' : 'Add to list'}
-        >
-          {isAdded ? (
-            <Feather name="check" size={16} color="#FFFFFF" />
+        <View style={styles.thumb}>
+          {imageFailed || !product.imageUrl ? (
+            <Feather name="image" size={results.type.heading} color={colors.aiTextMuted} />
           ) : (
-            <Feather name="plus" size={16} color={colors.primaryDark} />
-          )}
-          <Text style={[styles.addText, isAdded && styles.addTextActive]}>
-            {isAdded ? 'Added' : 'Add'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Selected Best Offer Box */}
-      <View style={styles.bestOfferBox}>
-        <View style={styles.bestOfferHeader}>
-          <View style={styles.checkCircle}>
-            <Feather name="check" size={11} color="#075E50" />
-          </View>
-          <Text style={styles.bestOfferStore}>
-            {product.bestOffer.storeName} · Markham · {product.bestOffer.distance}
-          </Text>
-        </View>
-
-        <View style={styles.bestOfferSubRow}>
-          <Text style={styles.flyerDatesText}>
-            Flyer: {product.bestOffer.flyerDates}
-          </Text>
-          <Text style={styles.guaranteeText}>Best price match</Text>
-        </View>
-      </View>
-
-      {/* Alternative Store Offers Toggle */}
-      {product.alternatives && product.alternatives.length > 0 && (
-        <View style={styles.alternativesSection}>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => setShowAlternatives(!showAlternatives)}
-            style={styles.alternativesToggle}
-          >
-            <Text style={styles.alternativesToggleText}>
-              {showAlternatives ? 'Hide alternatives' : `Compare ${product.alternatives.length + 1} stores`}
-            </Text>
-            <Feather
-              name={showAlternatives ? 'chevron-up' : 'chevron-down'}
-              size={14}
-              color={colors.textMutedDark}
+            <CachedImage
+              source={{ uri: resolveMediaUri(product.imageUrl) }}
+              style={styles.thumbImage}
+              contentFit="contain"
+              onError={() => setImageFailed(true)}
+              accessibilityIgnoresInvertColors
             />
-          </TouchableOpacity>
-
-          {showAlternatives && (
-            <View style={styles.alternativesList}>
-              {product.alternatives.map((alt, index) => (
-                <View key={index} style={styles.altRow}>
-                  <View style={styles.altStoreMeta}>
-                    <Ionicons name="storefront-outline" size={13} color={colors.textMutedDark} />
-                    <Text style={styles.altStoreName}>{alt.storeName}</Text>
-                    <Text style={styles.altDistance}>({alt.distance})</Text>
-                  </View>
-                  <Text style={styles.altPrice}>
-                    ${alt.price.toFixed(2)} {alt.currency}
-                  </Text>
-                </View>
-              ))}
-            </View>
           )}
+        </View>
+
+        <View style={styles.meta}>
+          <Text style={styles.name} numberOfLines={2}>
+            {title}
+          </Text>
+          {unit && (
+            <Text style={styles.unit} numberOfLines={1}>
+              {unit}
+            </Text>
+          )}
+          <View style={styles.priceAndAdd}>
+            {match.priceCents == null ? (
+              <Text style={styles.noPrice}>See flyer for price</Text>
+            ) : (
+              <View style={styles.priceRow}>
+                <Text style={styles.price}>${formatMoney(match.priceCents)}</Text>
+                <Text style={styles.currency}>{match.currency}</Text>
+                {match.regularPriceCents != null && (
+                  <Text style={styles.regular}>${formatMoney(match.regularPriceCents)}</Text>
+                )}
+              </View>
+            )}
+            <TouchableOpacity
+              onPress={() => onToggleAdd(match)}
+              activeOpacity={0.8}
+              hitSlop={addHitSlop}
+              style={[styles.addButton, isAdded && styles.addButtonActive]}
+              accessibilityRole="button"
+              accessibilityLabel={isAdded ? `${title} added to list` : `Add ${title} to list`}
+              accessibilityState={{ selected: isAdded }}
+            >
+              {isAdded ? (
+                <Feather name="check" size={results.type.small} color={colors.surfaceWhite} />
+              ) : (
+                <SvgXml xml={icons.plus} {...icons.iconSize.plus} />
+              )}
+              <Text style={[styles.addText, isAdded && styles.addTextActive]}>
+                {isAdded ? 'Added' : 'Add'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.offer}>
+        <Text style={styles.offerStore}>✓ {describeOffer(best)}</Text>
+        <Text style={styles.offerLine} numberOfLines={1}>
+          {best.flyerTitle}
+          {dates ? ` · ${dates}` : ''}
+        </Text>
+        {match.isLowest && alternatives.length > 0 && (
+          <Text style={styles.lowest}>Lowest of {match.compared} compared offers</Text>
+        )}
+      </View>
+
+      {shownAlternatives.length > 0 && (
+        <View style={styles.alternatives}>
+          <Text style={styles.altCaption}>SAME PRODUCT · OTHER FLYERS</Text>
+          {shownAlternatives.map((alt) => (
+            <View key={alt.flyerId} style={styles.altRow}>
+              <Text style={styles.altStore} numberOfLines={1}>
+                {describeOffer(alt)}
+              </Text>
+              <Text style={styles.altPrice}>
+                {alt.priceCents == null ? 'See flyer' : `$${formatMoney(alt.priceCents)} ${match.currency}`}
+              </Text>
+            </View>
+          ))}
         </View>
       )}
 
-      {/* Footer Navigation Action */}
-      <View style={styles.cardFooter}>
-        <TouchableOpacity
-          onPress={() => onViewFlyer(product.flyerId)}
-          activeOpacity={0.7}
-          style={styles.viewFlyerLink}
-        >
-          <Feather name="book-open" size={13} color="#075E50" />
-          <Text style={styles.viewFlyerText}>View source flyer</Text>
-        </TouchableOpacity>
+      <View style={styles.divider} />
 
+      <View style={styles.footer}>
         <TouchableOpacity
-          onPress={() => setShowAlternatives(!showAlternatives)}
+          onPress={() => onViewFlyer(best.flyerId, product.id)}
           activeOpacity={0.7}
-          style={styles.quickCompareLink}
+          hitSlop={footerHitSlop}
+          style={styles.viewFlyer}
+          accessibilityRole="link"
+          accessibilityLabel={`View ${best.merchantName} flyer`}
         >
-          <Text style={styles.quickCompareText}>Compare 3 →</Text>
+          <SvgXml xml={icons.newspaper} {...icons.iconSize.newspaper} />
+          <Text style={styles.footerText}>View source flyer</Text>
         </TouchableOpacity>
+        {hasMore && (
+          <TouchableOpacity
+            onPress={() => setShowAll((v) => !v)}
+            activeOpacity={0.7}
+            hitSlop={footerHitSlop}
+            style={styles.compare}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showAll }}
+            accessibilityLabel={showAll ? 'Show fewer stores' : `Compare ${match.compared} stores`}
+          >
+            <Text style={styles.footerText}>{showAll ? 'Show less' : `Compare ${match.compared} →`}</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#ECEAE2',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+  card: {
+    gap: results.gap,
+    paddingHorizontal: results.cardPadding,
+    paddingVertical: results.edge,
+    borderRadius: results.cardRadius,
+    backgroundColor: colors.surfaceWhite,
   },
-  productRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  imageBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 12,
-    backgroundColor: '#F8F8F6',
+  productRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  thumb: {
+    width: results.thumbWidth,
+    height: results.thumbHeight,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 4,
-    marginRight: 12,
+    borderRadius: results.thumbRadius,
+    backgroundColor: colors.aiThumbBg,
   },
-  packshotImage: {
-    width: '100%',
-    height: '100%',
-  },
-  productMeta: {
-    flex: 1,
-    marginRight: 8,
-  },
-  productName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.primaryDark,
+  thumbImage: { width: '90%', height: '90%' },
+  meta: { flex: 1, minWidth: 1, gap: spacing.xs },
+  name: {
+    fontFamily: fontFamilies.interBold,
+    fontSize: results.type.title,
     lineHeight: 18,
+    color: colors.aiInk,
   },
-  packageSizeText: {
-    fontSize: 12,
-    color: colors.textMutedDark,
-    marginTop: 2,
-  },
-  priceRow: {
+  unit: { fontFamily: fontFamilies.interRegular, fontSize: results.type.small, color: colors.aiTextMuted },
+  priceAndAdd: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    marginTop: 4,
-    gap: 2,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
-  priceCurrency: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#075E50',
+  priceRow: { flexShrink: 1, flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs },
+  price: { fontFamily: fontFamilies.interBold, fontSize: results.type.price, color: colors.aiInk },
+  currency: {
+    fontFamily: fontFamilies.interSemiBold,
+    fontSize: results.type.micro,
+    color: colors.aiTextMuted,
   },
-  priceValue: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#075E50',
-    letterSpacing: -0.3,
+  regular: {
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.small,
+    color: colors.aiTextMuted,
+    textDecorationLine: 'line-through',
   },
-  priceCode: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.textMutedDark,
-    marginLeft: 2,
-  },
-  lowestBadge: {
-    backgroundColor: '#EAF7EE',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
-    marginLeft: 6,
-  },
-  lowestBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: '#075E50',
+  noPrice: {
+    flexShrink: 1,
+    fontFamily: fontFamilies.interSemiBold,
+    fontSize: results.type.small,
+    color: colors.aiTextMuted,
   },
   addButton: {
+    height: results.addHeight,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F4EE',
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 18,
-    gap: 4,
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm + 2,
+    borderRadius: results.addRadius,
+    backgroundColor: colors.aiAddPill,
   },
-  addButtonActive: {
-    backgroundColor: '#075E50',
+  addButtonActive: { backgroundColor: colors.aiButton },
+  addText: { fontFamily: fontFamilies.interBold, fontSize: results.type.small, color: colors.aiInk },
+  addTextActive: { color: colors.surfaceWhite },
+  offer: {
+    gap: spacing.xs,
+    padding: spacing.sm + 2,
+    borderRadius: radii.md,
+    backgroundColor: colors.aiOfferBg,
   },
-  addText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.primaryDark,
+  offerStore: { fontFamily: fontFamilies.interBold, fontSize: results.type.small, color: colors.aiButton },
+  offerLine: {
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.eyebrow,
+    color: colors.aiTextMuted,
   },
-  addTextActive: {
-    color: '#FFFFFF',
+  lowest: { fontFamily: fontFamilies.interSemiBold, fontSize: results.type.eyebrow, color: colors.aiButton },
+  alternatives: { gap: spacing.sm },
+  altCaption: { fontFamily: fontFamilies.interBold, fontSize: results.type.micro, color: colors.aiTextMuted },
+  altRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  altStore: {
+    flex: 1,
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.small,
+    color: colors.aiInk,
   },
-  bestOfferBox: {
-    backgroundColor: '#F4F9F5',
-    borderRadius: 10,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: '#DFEFE4',
-    marginBottom: 8,
-  },
-  bestOfferHeader: {
+  altPrice: { fontFamily: fontFamilies.interSemiBold, fontSize: results.type.small, color: colors.aiInk },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.aiRule },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  viewFlyer: {
+    minHeight: results.footerHeight,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: spacing.xs + 2,
   },
-  checkCircle: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#D8F36A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bestOfferStore: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.primaryDark,
-  },
-  bestOfferSubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-    paddingLeft: 22,
-  },
-  flyerDatesText: {
-    fontSize: 11,
-    color: colors.textMutedDark,
-  },
-  guaranteeText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#075E50',
-  },
-  alternativesSection: {
-    marginBottom: 8,
-  },
-  alternativesToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-  },
-  alternativesToggleText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: colors.textMutedDark,
-  },
-  alternativesList: {
-    backgroundColor: '#FAFAF7',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginTop: 4,
-  },
-  altRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  altStoreMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  altStoreName: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textDark,
-  },
-  altDistance: {
-    fontSize: 11,
-    color: colors.textMutedDark,
-  },
-  altPrice: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textDark,
-  },
-  cardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderTopColor: '#F3F2EE',
-    paddingTop: 10,
-    marginTop: 4,
-  },
-  viewFlyerLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  viewFlyerText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#075E50',
-  },
-  quickCompareText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textMutedDark,
-  },
-  quickCompareLink: {
-    paddingVertical: 2,
-    paddingHorizontal: 4,
+  compare: { minHeight: results.footerHeight, justifyContent: 'center' },
+  footerText: {
+    fontFamily: fontFamilies.interSemiBold,
+    fontSize: results.type.small,
+    color: colors.aiButton,
   },
 });

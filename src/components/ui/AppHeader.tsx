@@ -67,7 +67,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     );
   }
 
-  // Standard Branding Bar (flip + YOUR EVERYDAY ADVANTAGE)
+  // Standard Branding Bar (Swippe + YOUR EVERYDAY ADVANTAGE)
   return (
     <View style={styles.container}>
       <View style={styles.brandingRow}>

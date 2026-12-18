@@ -1,43 +1,256 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
   Platform,
   Alert,
+  Image,
+  Keyboard,
+  LayoutRectangle,
+  LayoutChangeEvent,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather, Ionicons } from '@expo/vector-icons';
-import {
-  DEFAULT_AI_SEARCH_RESULT,
-  AiSearchResultResponse,
-  AiProductComparison,
-} from '../data/aiAssistantData';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFonts } from 'expo-font';
+import { SvgXml } from 'react-native-svg';
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
+import { AiProductMatch, AiSearchResponse, optionAsMatch } from '../data/aiAssistantData';
+import { useShoppingList } from '../context/ShoppingListContext';
+import { ApiError } from '../services/http';
+import { searchShopping } from '../services/aiSearch';
+import { searchByKeywords } from '../services/aiSearchFallback';
+import { AiEmptyArt } from '../components/ai/AiEmptyArt';
+import { AiEmptyState } from '../components/ai/AiEmptyState';
+import { AiResultsSkeleton } from '../components/ai/AiResultsSkeleton';
+import { AiSwipeDownArea, AiSwipeDownScrollView } from '../components/ai/AiSwipeDownArea';
+import { AiGlassBackButton } from '../components/ai/AiGlassBackButton';
+import { AiSendButton } from '../components/ai/AiSendButton';
 import { AiProductComparisonCard } from '../components/ai/AiProductComparisonCard';
 import { AiBasketCard } from '../components/ai/AiBasketCard';
-import { FloatingTabBar } from '../components/ui/FloatingTabBar';
+import { useTabBarOptions } from '../components/ui/TabBarHost';
+import { KeyboardSafeScrollView } from '../components/ui/KeyboardSafeView';
 import { AiHomeComposer } from '../components/ai/AiHomeComposer';
-import { colors } from '../theme';
+import { useReduceMotion } from '../hooks/useReduceMotion';
+import { aiHome, aiTransitionMotion, colors, fontFamilies, radii, spacing } from '../theme';
+import * as icons from '../components/ai/aiResultsSvgs';
+import { mic } from '../components/ai/aiHomeSvgs';
+import { useVoiceInput } from '../hooks/useVoiceInput';
+
+const { wordmark, resultsHeader, touchTarget } = aiHome;
+const TRANSITION_EASING = Easing.bezier(...aiTransitionMotion.easing);
+/** Where the centre of the visible lettering sits relative to the centre of the padded PNG. */
+const INK_OFFSET_X = (wordmark.inkCenter.x - 0.5) * wordmark.width;
+const INK_OFFSET_Y = (wordmark.inkCenter.y - 0.5) * wordmark.height;
+/** Vertical centre of the results header row, below the top inset. */
+const HEADER_CENTER_FROM_INSET = spacing.sm + touchTarget / 2;
+
+const { results } = aiHome;
+/** Edit search is drawn 32pt tall as in Figma; this grows the touch area to 44pt. */
+const editHitSlop = { top: 6, bottom: 6, left: 6, right: 6 };
+const RETRY_MESSAGE = 'Something went wrong while searching. Please try again.';
+/** Longest sentence the API accepts. */
+const MAX_QUERY_LENGTH = 300;
+/**
+ * Failures that are about reaching the search service, not about what was typed: no connection or a
+ * timeout (0), the route missing (404), too many requests (429) and server errors.
+ */
+const isServiceFailure = (err: ApiError) => [0, 404, 429].includes(err.status) || err.status >= 500;
+/** Searches offered when nothing was found. Same wording as the chips on the home view. */
+const TRY_INSTEAD = ['Pepsi & Coke deals', 'Milk & bread', 'Weekly essentials'];
+
+type SearchState =
+  | { phase: 'loading'; query: string }
+  | { phase: 'ready'; data: AiSearchResponse }
+  | { phase: 'error'; query: string; message: string };
+
+/** The results as they were when a flyer was opened from them. Memory only, never stored. */
+export interface AiSession {
+  data: AiSearchResponse;
+  onlyStore: { merchantId: string; name: string } | null;
+  searchQuery: string;
+  followUpQuery: string;
+  scrollY: number;
+}
 
 interface AiScreenProps {
   onBack: () => void;
-  onViewFlyer: (flyerId: string) => void;
-  onNavigateHome?: () => void;
+  /** Opens the flyer a product was found in, with that product focused when it has a hotspot. */
+  onViewFlyer: (flyerId: string, productId?: string) => void;
+  /** Opens the shopping list. */
+  onOpenList: () => void;
+  /** City slug picked on the neighbourhood screen; limits the search to that city's flyers. */
+  cityId?: string;
+  /** Words to start with in the home view's field, read once. */
+  loadDraft: () => string;
+  /** Results saved on the way to a flyer, read once when the screen comes back. */
+  loadSession: () => AiSession | null;
+  /** Keeps the results for that return, or drops them with null. */
+  saveSession: (session: AiSession | null) => void;
 }
 
 export const AiScreen: React.FC<AiScreenProps> = ({
   onBack,
   onViewFlyer,
-  onNavigateHome,
+  onOpenList,
+  cityId,
+  loadDraft,
+  loadSession,
+  saveSession,
 }) => {
+  // Results left behind for a flyer: show them at once, with no search and no opening animation.
+  const [resumed] = useState(loadSession);
   // 'composer' matches Figma 67:1435; 'results' matches Figma 67:955
-  const [viewMode, setViewMode] = useState<'composer' | 'results'>('composer');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [followUpQuery, setFollowUpQuery] = useState('');
-  const [aiData, setAiData] = useState<AiSearchResultResponse>(DEFAULT_AI_SEARCH_RESULT);
+  const [viewMode, setViewMode] = useState<'composer' | 'results'>(resumed ? 'results' : 'composer');
+  // The results sheet only exists while it is on screen or on its way out.
+  const [sheetMounted, setSheetMounted] = useState(resumed !== null);
+  const [searchQuery, setSearchQuery] = useState(() => resumed?.searchQuery ?? loadDraft());
+  const [followUpQuery, setFollowUpQuery] = useState(resumed?.followUpQuery ?? '');
+  const [search, setSearch] = useState<SearchState>(
+    resumed ? { phase: 'ready', data: resumed.data } : { phase: 'loading', query: '' },
+  );
+  // Set when the shopper narrows the comparison to one store.
+  const [onlyStore, setOnlyStore] = useState<{ merchantId: string; name: string } | null>(
+    resumed?.onlyStore ?? null,
+  );
+
+  const list = useShoppingList();
+  const listCount = list.items.length;
+
+  // Until Inter is ready the system font shows; the faces are small and load while the home view is up.
+  useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
+
+  const insets = useSafeAreaInsets();
+  const windowSize = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
+
+  // One value drives the whole transition: 0 = home, 1 = results. The sheet and the logo both
+  // read it on the UI thread, so they cannot drift apart.
+  const progress = useSharedValue(resumed ? 1 : 0);
+  const reduceMotionValue = useSharedValue(reduceMotion);
+  const rootWidth = useSharedValue(windowSize.width);
+  const rootHeight = useSharedValue(windowSize.height);
+  // Where the wordmark sits on the home view (centre of its image box) and how large it is there.
+  const homeX = useSharedValue(windowSize.width / 2 + wordmark.offsetX);
+  const homeY = useSharedValue(windowSize.height * 0.4 + wordmark.offsetY);
+  const homeScale = useSharedValue(1);
+
+  const mounted = useRef(true);
+  const transitioning = useRef(false);
+  const animatedMode = useRef<'composer' | 'results'>(resumed ? 'results' : 'composer');
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(resumed?.scrollY ?? 0);
+  /** Where a resumed list still has to be moved to, once it is tall enough. */
+  const pendingScroll = useRef(resumed?.scrollY ?? 0);
+  const reduceMotionRef = useRef(reduceMotion);
+  // Only the newest request may update the screen; older replies are dropped.
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    reduceMotionValue.value = reduceMotion;
+    reduceMotionRef.current = reduceMotion;
+  }, [reduceMotion, reduceMotionValue]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const handleTransitionEnd = useCallback((target: 0 | 1) => {
+    transitioning.current = false;
+    if (mounted.current && target === 0) setSheetMounted(false);
+  }, []);
+
+  // Runs after the sheet has been committed, so the first frames are not spent mounting it.
+  useEffect(() => {
+    if (animatedMode.current === viewMode) return;
+    animatedMode.current = viewMode;
+    const target = viewMode === 'results' ? 1 : 0;
+    progress.value = withTiming(
+      target,
+      {
+        duration: reduceMotionRef.current ? aiTransitionMotion.reducedDuration : aiTransitionMotion.duration,
+        easing: TRANSITION_EASING,
+      },
+      (finished) => {
+        if (finished) scheduleOnRN(handleTransitionEnd, target);
+      },
+    );
+  }, [viewMode, progress, handleTransitionEnd]);
+
+  const handleRootLayout = (event: LayoutChangeEvent) => {
+    rootWidth.value = event.nativeEvent.layout.width;
+    rootHeight.value = event.nativeEvent.layout.height;
+  };
+
+  const handleWordmarkAreaLayout = (area: LayoutRectangle) => {
+    homeX.value = area.x + area.width / 2 + wordmark.offsetX;
+    homeY.value = area.y + area.height / 2 + wordmark.offsetY;
+    // On short screens (keyboard open) the wordmark shrinks to fit the free area.
+    homeScale.value = Math.min(1, area.height / wordmark.height);
+  };
+
+  const sheetStyle = useAnimatedStyle(() => {
+    const p = progress.value;
+    if (reduceMotionValue.value) {
+      return { opacity: p, transform: [{ translateY: 0 }] };
+    }
+    return {
+      opacity: 1,
+      transform: [{ translateY: interpolate(p, [0, 1], [rootHeight.value, 0]) }],
+    };
+  });
+
+  /** The added-products icon stays in place and appears as the results arrive. */
+  const notesStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+
+  const logoStyle = useAnimatedStyle(() => {
+    const p = progress.value;
+    const headerScale = resultsHeader.logoScale;
+    // Image-centre of the wordmark in the header, so that its lettering is centred on the row.
+    const headerX = rootWidth.value / 2 - headerScale * INK_OFFSET_X;
+    const headerY = insets.top + HEADER_CENTER_FROM_INSET - headerScale * INK_OFFSET_Y;
+
+    if (reduceMotionValue.value) {
+      // No movement: swap poses while the logo is fully faded out.
+      const atHeader = p >= 0.5;
+      return {
+        opacity: Math.abs(p - 0.5) * 2,
+        transform: [
+          { translateX: (atHeader ? headerX : homeX.value) - wordmark.width / 2 },
+          { translateY: (atHeader ? headerY : homeY.value) - wordmark.height / 2 },
+          { scale: atHeader ? headerScale : homeScale.value },
+        ],
+      };
+    }
+    return {
+      opacity: 1,
+      transform: [
+        { translateX: interpolate(p, [0, 1], [homeX.value, headerX]) - wordmark.width / 2 },
+        { translateY: interpolate(p, [0, 1], [homeY.value, headerY]) - wordmark.height / 2 },
+        { scale: interpolate(p, [0, 1], [homeScale.value, headerScale]) },
+      ],
+    };
+  });
 
   const showToast = (title: string, message: string) => {
     if (Platform.OS === 'web') {
@@ -47,504 +260,781 @@ export const AiScreen: React.FC<AiScreenProps> = ({
     }
   };
 
+  const showVoiceError = (message: string) => showToast('Voice input', message);
+  const searchVoice = useVoiceInput({
+    value: searchQuery,
+    onChangeText: setSearchQuery,
+    maxLength: aiHome.maxQueryLength,
+    onError: showVoiceError,
+  });
+  const followUpVoice = useVoiceInput({
+    value: followUpQuery,
+    onChangeText: setFollowUpQuery,
+    maxLength: aiHome.maxQueryLength,
+    onError: showVoiceError,
+  });
+
+  const runSearch = useCallback(
+    async (query: string, merchantId?: string) => {
+      const id = ++requestId.current;
+      setSearch({ phase: 'loading', query });
+      const request = { query, cityId, merchantId };
+      try {
+        const data = await searchShopping(request);
+        if (id === requestId.current && mounted.current) setSearch({ phase: 'ready', data });
+      } catch (err) {
+        // Before giving up, look for the words of the sentence in the flyers we can still read.
+        const fallback =
+          err instanceof ApiError && isServiceFailure(err)
+            ? await searchByKeywords(request).catch(() => null)
+            : null;
+        if (id === requestId.current && mounted.current) {
+          if (fallback) {
+            setSearch({ phase: 'ready', data: fallback });
+            return;
+          }
+          setSearch({
+            phase: 'error',
+            query,
+            message: err instanceof ApiError ? err.message : RETRY_MESSAGE,
+          });
+        }
+      }
+    },
+    [cityId],
+  );
+
+  /** Search again from inside the results (follow-up, suggestion, store filter): no transition. */
+  const searchAgain = (query: string, store: { merchantId: string; name: string } | null = onlyStore) => {
+    setOnlyStore(store);
+    void runSearch(query, store?.merchantId);
+  };
+
   const handleSubmitSearch = (query: string) => {
-    // Update data query
-    setAiData((prev) => ({ ...prev, query }));
+    // A second tap while the transition runs is ignored.
+    if (transitioning.current) return;
+    transitioning.current = true;
+    searchVoice.cancel();
+    Keyboard.dismiss();
+    setOnlyStore(null);
+    scrollY.current = 0; // the new list starts at the top
+    pendingScroll.current = 0;
+    void runSearch(query);
+    setSheetMounted(true);
     setViewMode('results');
   };
 
-  const handleAddAllToList = () => {
+  const handleBackToComposer = () => {
+    if (transitioning.current) return;
+    transitioning.current = true;
+    followUpVoice.cancel();
+    Keyboard.dismiss();
+    requestId.current += 1; // a reply still on its way is no longer wanted
+    saveSession(null); // closed results do not come back
+    setViewMode('composer');
+  };
+
+  /** Keeps the results for when the shopper comes back from another screen. */
+  const keepResults = () => {
+    if (search.phase === 'ready') {
+      saveSession({
+        data: search.data,
+        onlyStore,
+        searchQuery,
+        followUpQuery,
+        scrollY: scrollY.current,
+      });
+    }
+  };
+
+  const handleViewFlyer = (flyerId: string, productId: string) => {
+    keepResults();
+    onViewFlyer(flyerId, productId);
+  };
+
+  const handleOpenList = () => {
+    keepResults();
+    onOpenList();
+  };
+
+  const handleResultsScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollY.current = event.nativeEvent.contentOffset.y;
+  };
+
+  const restoreScroll = (_width: number, height: number) => {
+    if (pendingScroll.current <= 0 || height <= pendingScroll.current) return;
+    scrollRef.current?.scrollTo({ y: pendingScroll.current, animated: false });
+    pendingScroll.current = 0;
+  };
+
+  // The home view has no tab bar. On the results, tapping SwippeAI again goes back to the home view.
+  useTabBarOptions({ hidden: viewMode !== 'results', onReselect: handleBackToComposer });
+
+  /** The one back button: from the results to the home view, and from there out of the AI screen. */
+  const handleHeaderBack = () => {
+    if (viewMode === 'results') handleBackToComposer();
+    // A second tap while the results are still leaving must not leave the screen as well.
+    else if (!transitioning.current) onBack();
+  };
+
+  const currentQuery = search.phase === 'ready' ? search.data.query : search.query;
+
+  const handleFollowUpSend = () => {
+    const extra = followUpQuery.trim();
+    if (!extra || search.phase === 'loading') return;
+    const merged = `${currentQuery.replace(/[\s.!?]+$/, '')}. ${extra}`;
+    followUpVoice.cancel();
+    Keyboard.dismiss();
+    setFollowUpQuery('');
+    searchAgain(merged.length <= MAX_QUERY_LENGTH ? merged : extra);
+  };
+
+  const addMatch = ({ product, best, priceCents }: AiProductMatch) =>
+    list.add({
+      productId: product.id,
+      flyerId: best.flyerId,
+      merchantId: best.merchantId,
+      merchantName: best.merchantName,
+      name: product.name,
+      brand: product.brand,
+      unit: product.unit || null,
+      imageUrl: product.imageUrl,
+      priceCents,
+      source: 'ai',
+    });
+
+  const handleAddAllToList = (data: AiSearchResponse) => {
+    if (!data.basket) return;
+    const inBasket = new Set(data.basket.items.map((item) => item.itemId));
+    const best = data.matches.filter((match) => inBasket.has(match.itemId));
+    // Stops at the first one that does not fit; the list has then said that it is full.
+    if (!best.every(addMatch)) return;
     showToast(
       'Added to List',
-      `All ${aiData.basket.itemCount} items ($${aiData.basket.totalPrice.toFixed(2)} CAD) added to your shopping list!`
+      `All ${data.basket.itemCount} items ($${(data.basket.totalCents / 100).toFixed(2)} ${data.basket.currency}) added to your shopping list!`,
     );
   };
 
   const handleSaveToHistory = () => {
-    showToast(
-      'Saved to History',
-      'Search picks saved to your history for fast re-ordering.'
-    );
+    showToast('Saved to History', 'Search picks saved to your history for fast re-ordering.');
   };
 
-  const handleAddToCart = (product: AiProductComparison) => {
-    showToast('Item Added', `${product.name} added to your shopping list.`);
+  const handleToggleAdd = (match: AiProductMatch) => {
+    const { id, name } = match.product;
+    if (list.has(id)) list.remove(id);
+    else if (addMatch(match)) showToast('Item Added', `${name} added to your shopping list.`);
   };
 
-  const handleFollowUpSend = () => {
-    if (!followUpQuery.trim()) return;
-    showToast(
-      'AI Shopping Assistant',
-      `Analyzing "${followUpQuery}" with active flyers...`
-    );
-    setFollowUpQuery('');
-  };
+  const renderQueryCard = (
+    query: string,
+    detected: number | null,
+    pendingText = 'Searching current flyers…',
+    detectedNote = 'detected',
+  ) => (
+    <View style={styles.queryCard}>
+      <View style={styles.queryHeader}>
+        <Text style={styles.eyebrow}>YOUR SHOPPING REQUEST</Text>
+        <SvgXml xml={icons.search} {...icons.iconSize.search} />
+      </View>
+      <Text style={styles.queryText}>{query}</Text>
+      <View style={styles.queryFooter}>
+        <Text style={styles.queryStatus}>
+          {detected == null
+            ? pendingText
+            : `Sent · ${detected} ${detected === 1 ? 'product' : 'products'} ${detectedNote}`}
+        </Text>
+        <TouchableOpacity
+          onPress={handleBackToComposer}
+          activeOpacity={0.7}
+          hitSlop={editHitSlop}
+          style={styles.editSearch}
+          accessibilityRole="button"
+          accessibilityLabel="Edit search"
+        >
+          <Text style={styles.editSearchText}>Edit search</Text>
+          <SvgXml xml={icons.pencil} {...icons.iconSize.pencil} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 
-  // ==========================================
-  // RENDER: COMPOSER VIEW (Figma 67:1435)
-  // ==========================================
-  if (viewMode === 'composer') {
-    return (
-      <AiHomeComposer
-        query={searchQuery}
-        onChangeQuery={setSearchQuery}
-        onSubmit={handleSubmitSearch}
-        onBack={onBack}
-        onVoiceSearch={() => showToast('Voice Search', 'Voice recognition listening...')}
-      />
-    );
-  }
-
-  // ==========================================
-  // RENDER: RESULTS VIEW (Figma 67:955)
-  // ==========================================
-  return (
-    <View style={styles.resultsContainer}>
-      <SafeAreaView edges={['top']} style={styles.resultsSafeHeader}>
-        {/* Top Header Row */}
-        <View style={styles.resultsHeaderRow}>
+  const renderFollowUp = (data: AiSearchResponse) => (
+    <View style={styles.followUp}>
+      <Text style={styles.followUpTitle} accessibilityRole="header">
+        Anything else on your list?
+      </Text>
+      {onlyStore ? (
+        <TouchableOpacity
+          style={styles.suggestionTarget}
+          activeOpacity={0.7}
+          onPress={() => searchAgain(data.query, null)}
+          accessibilityRole="button"
+          accessibilityLabel="Compare all stores"
+        >
+          <View style={styles.suggestion}>
+            <Text style={styles.suggestionText}>Compare all stores</Text>
+          </View>
+        </TouchableOpacity>
+      ) : (
+        data.shopOnlyAt && (
           <TouchableOpacity
-            onPress={() => setViewMode('composer')}
+            style={styles.suggestionTarget}
             activeOpacity={0.7}
-            style={styles.resultsBackBtn}
-            accessibilityLabel="Edit query or back"
+            onPress={() => searchAgain(data.query, data.shopOnlyAt)}
+            accessibilityRole="button"
+            accessibilityLabel={`Only shop at ${data.shopOnlyAt.name}`}
           >
-            <Feather name="arrow-left" size={19} color={colors.primaryDark} />
-          </TouchableOpacity>
-
-          <View style={styles.resultsHeaderBadge}>
-            <Ionicons name="sparkles" size={12} color="#075E50" />
-            <Text style={styles.resultsBadgeText}>FLIP AI · DEMO</Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.historyBtn}
-            activeOpacity={0.7}
-            onPress={() => showToast('Search History', 'Past AI search runs saved in history')}
-          >
-            <Feather name="clock" size={18} color={colors.primaryDark} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Title & Location Row */}
-        <View style={styles.resultsTitleRow}>
-          <View style={styles.resultsTitleGroup}>
-            <Text style={styles.resultsHeading}>Your list.</Text>
-            <Text style={styles.resultsSubHeading}>One clever search.</Text>
-          </View>
-
-          <View style={styles.resultsLocationPill}>
-            <Text style={styles.resultsLocationText}>Markham, ON</Text>
-            <Feather name="chevron-down" size={12} color={colors.textMutedDark} />
-          </View>
-        </View>
-      </SafeAreaView>
-
-      <ScrollView
-        style={styles.resultsScroll}
-        contentContainerStyle={styles.resultsScrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Shopping Request Query Card */}
-        <View style={styles.queryCard}>
-          <View style={styles.queryHeaderRow}>
-            <View style={styles.queryTagRow}>
-              <Ionicons name="search" size={12} color="#075E50" />
-              <Text style={styles.queryCardTag}>YOUR SHOPPING REQUEST</Text>
+            <View style={styles.suggestion}>
+              <Text style={styles.suggestionText}>What if I shop only at {data.shopOnlyAt.name}?</Text>
             </View>
-
+          </TouchableOpacity>
+        )
+      )}
+      <View style={styles.composer}>
+        <TextInput
+          style={styles.composerInput}
+          placeholder={
+            followUpVoice.isListening
+              ? 'Listening…'
+              : 'Ask for another product, a different size, or fewer store stops…'
+          }
+          placeholderTextColor={colors.aiTextMuted}
+          value={followUpQuery}
+          onChangeText={(text) => {
+            followUpVoice.cancel(); // what is typed wins over what is still being heard
+            setFollowUpQuery(text);
+          }}
+          onSubmitEditing={handleFollowUpSend}
+          returnKeyType="send"
+          maxLength={aiHome.maxQueryLength}
+          multiline
+          blurOnSubmit
+          accessibilityLabel="Ask for another product, a different size, or fewer store stops"
+        />
+        <View style={styles.composerControls}>
+          <Text style={styles.composerLabel}>Ask Swippe AI</Text>
+          <View style={styles.composerActions}>
             <TouchableOpacity
-              onPress={() => setViewMode('composer')}
+              style={[styles.micFollowUp, followUpVoice.isListening && styles.micListening]}
+              onPress={followUpVoice.toggle}
               activeOpacity={0.7}
-              style={styles.editSearchBtn}
+              accessibilityRole="button"
+              accessibilityLabel={followUpVoice.isListening ? 'Stop voice input' : 'Voice input'}
+              accessibilityState={{ selected: followUpVoice.isListening }}
             >
-              <Feather name="edit-2" size={12} color="#075E50" />
-              <Text style={styles.editSearchText}>Edit search</Text>
+              <SvgXml xml={mic} />
             </TouchableOpacity>
+            <AiSendButton onPress={handleFollowUpSend} disabled={!followUpQuery.trim()} />
           </View>
+        </View>
+      </View>
+    </View>
+  );
 
-          <Text style={styles.queryBodyText}>"{aiData.query}"</Text>
+  const renderResults = () => {
+    if (search.phase === 'loading') {
+      return (
+        <View style={styles.conversation}>
+          {renderQueryCard(search.query, null)}
+          <AiResultsSkeleton />
+        </View>
+      );
+    }
 
-          <View style={styles.queryStatusRow}>
-            <View style={styles.detectedGreenDot} />
-            <Text style={styles.queryStatusText}>
-              Sent · {aiData.detectedTags.length} products detected
-            </Text>
-          </View>
+    if (search.phase === 'error') {
+      return (
+        <View style={styles.conversation}>
+          {renderQueryCard(search.query, null, 'Search didn’t finish')}
+          <AiEmptyState
+            title="We couldn’t finish that search"
+            message={search.message}
+            primaryLabel="Try again"
+            onPrimary={() => searchAgain(search.query)}
+            secondaryLabel="Edit search"
+            onSecondary={handleBackToComposer}
+          />
+        </View>
+      );
+    }
 
-          {/* Parsed Keyword Badges */}
-          <View style={styles.tagsWrapper}>
-            {aiData.detectedTags.map((tag, idx) => (
-              <View key={idx} style={styles.tagPill}>
-                <Text style={styles.tagPillText}>{tag}</Text>
+    const data = search.data;
+    if (data.status === 'none' || data.status === 'no_items') {
+      return (
+        <View style={styles.conversation}>
+          {renderQueryCard(data.query, data.items.length)}
+          <AiEmptyState
+            title={data.assistantTitle}
+            message={data.assistantSummary}
+            tips={
+              data.status === 'none'
+                ? [
+                    'Use the product or brand name, like “Pepsi” or “2% milk”',
+                    'Search one item at a time to narrow it down',
+                  ]
+                : undefined
+            }
+            primaryLabel="Try another search"
+            onPrimary={handleBackToComposer}
+            secondaryLabel={onlyStore ? 'Compare all stores' : undefined}
+            onSecondary={onlyStore ? () => searchAgain(data.query, null) : undefined}
+            suggestions={TRY_INSTEAD}
+            onSuggestion={(query) => searchAgain(query, null)}
+          />
+        </View>
+      );
+    }
+
+    const flyerCount = new Set(
+      data.matches.flatMap((m) =>
+        [m.best, ...m.alternatives, ...(m.others ?? []).map((o) => o.offer)].map((offer) => offer.flyerId),
+      ),
+    ).size;
+
+    return (
+      <>
+        <View style={styles.conversation}>
+          {renderQueryCard(
+            data.query,
+            data.items.length,
+            undefined,
+            data.matchedBy === 'keywords' ? 'matched by word' : undefined,
+          )}
+
+          <View style={styles.chips}>
+            {data.items.map((item) => (
+              <View key={item.id} style={styles.chip}>
+                <Text style={styles.chipText}>{item.label}</Text>
               </View>
             ))}
           </View>
-        </View>
 
-        {/* Assistant Reply Box */}
-        <View style={styles.assistantReplyCard}>
-          <View style={styles.assistantTitleRow}>
-            <View style={styles.sparkleIconCircle}>
-              <Ionicons name="sparkles" size={14} color="#075E50" />
+          <View style={styles.assistantCard}>
+            <View style={styles.assistantTitleRow}>
+              <SvgXml xml={icons.aiEmblem} {...icons.iconSize.aiEmblem} />
+              <Text style={styles.assistantTitle} accessibilityRole="header">
+                {data.assistantTitle}
+              </Text>
             </View>
-            <Text style={styles.assistantTitle}>{aiData.assistantTitle}</Text>
+            <Text style={styles.assistantBody}>{data.assistantSummary}</Text>
+            {data.offline && (
+              <TouchableOpacity
+                style={styles.suggestionTarget}
+                activeOpacity={0.7}
+                onPress={() => searchAgain(data.query)}
+                accessibilityRole="button"
+                accessibilityLabel="Try smart search again"
+              >
+                <View style={styles.suggestion}>
+                  <Text style={styles.suggestionText}>Try smart search again</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text style={styles.disclaimer}>{data.disclaimer}</Text>
+        </View>
+
+        <View style={styles.recommendations}>
+          <View style={styles.results}>
+            <View style={styles.sectionHeading}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle} accessibilityRole="header">
+                  {data.matchedBy === 'keywords'
+                    ? 'Products for your words'
+                    : `Your ${data.matches.length} best ${data.matches.length === 1 ? 'match' : 'matches'}`}
+                </Text>
+                <Text style={styles.sectionCount}>
+                  {data.matchedBy === 'keywords'
+                    ? `${data.matches.length} found`
+                    : `${data.matches.length} of ${data.items.length} found`}
+                </Text>
+              </View>
+              <Text style={styles.sectionSub}>
+                {flyerCount} {flyerCount === 1 ? 'flyer' : 'flyers'}
+                {data.matchedBy === 'keywords' ? ' · check each is what you meant' : ' compared · best price for each item'}
+              </Text>
+            </View>
+
+            {data.matches.map((match) => (
+              <React.Fragment key={match.itemId}>
+                <AiProductComparisonCard
+                  match={match}
+                  onViewFlyer={handleViewFlyer}
+                  isAdded={list.has(match.product.id)}
+                  onToggleAdd={handleToggleAdd}
+                />
+                {match.others && match.others.length > 0 && (
+                  <>
+                    <Text style={styles.sectionSub} accessibilityRole="header">
+                      Also matching “{match.label}”
+                    </Text>
+                    {match.others.map((option) => (
+                      <AiProductComparisonCard
+                        key={option.product.id}
+                        match={optionAsMatch(match, option)}
+                        onViewFlyer={handleViewFlyer}
+                        isAdded={list.has(option.product.id)}
+                        onToggleAdd={handleToggleAdd}
+                      />
+                    ))}
+                  </>
+                )}
+              </React.Fragment>
+            ))}
+
+            {data.notFound.length > 0 && (
+              <View style={styles.notFoundCard}>
+                <AiEmptyArt size={results.thumb} />
+                <View style={styles.notFoundText}>
+                  <Text style={styles.notFoundTitle} accessibilityRole="header">
+                    Not found this week
+                  </Text>
+                  <Text style={styles.notFoundBody}>{data.notFound.map((n) => n.label).join(', ')}</Text>
+                  <Text style={styles.notFoundHint}>Try a different brand or a simpler name.</Text>
+                </View>
+              </View>
+            )}
           </View>
 
-          <Text style={styles.assistantBody}>{aiData.assistantSummary}</Text>
-
-          <Text style={styles.assistantDisclaimer}>{aiData.disclaimer}</Text>
-        </View>
-
-        {/* Section Header: 5 Products Found */}
-        <View style={styles.productsSectionHeader}>
-          <Text style={styles.productsCountHeading}>
-            {aiData.products.length} Product Matches
-          </Text>
-          <Text style={styles.productsSubCount}>
-            Ranked by lowest price in Markham
-          </Text>
-        </View>
-
-        {/* Product Comparison Cards (5 items) */}
-        {aiData.products.map((product) => (
-          <AiProductComparisonCard
-            key={product.id}
-            product={product}
-            onViewFlyer={(flyerId) => onViewFlyer(flyerId)}
-            onAddToCart={handleAddToCart}
-          />
-        ))}
-
-        {/* Consolidated Basket Card */}
-        <AiBasketCard
-          basket={aiData.basket}
-          onAddAllToList={handleAddAllToList}
-          onSaveToHistory={handleSaveToHistory}
-        />
-
-        {/* Follow-up Conversation Composer */}
-        <View style={styles.followUpCard}>
-          <Text style={styles.followUpTitle}>Anything else on your list?</Text>
-
-          {/* Suggested quick follow-up */}
-          <TouchableOpacity
-            style={styles.suggestedFollowUpPill}
-            activeOpacity={0.7}
-            onPress={() => setFollowUpQuery(aiData.suggestedQuestions[0])}
-          >
-            <Ionicons name="help-circle-outline" size={14} color="#075E50" />
-            <Text style={styles.suggestedFollowUpText}>
-              {aiData.suggestedQuestions[0]}
-            </Text>
-          </TouchableOpacity>
-
-          <View style={styles.followUpInputRow}>
-            <TextInput
-              style={styles.followUpInput}
-              placeholder="Ask a follow-up or add more items..."
-              placeholderTextColor={colors.textMutedDark}
-              value={followUpQuery}
-              onChangeText={setFollowUpQuery}
-              onSubmitEditing={handleFollowUpSend}
+          {data.basket && (
+            <AiBasketCard
+              basket={data.basket}
+              onAddAllToList={() => handleAddAllToList(data)}
+              onSaveToHistory={handleSaveToHistory}
             />
-            <TouchableOpacity
-              style={styles.sendFollowUpBtn}
-              onPress={handleFollowUpSend}
-              activeOpacity={0.8}
-            >
-              <Feather name="arrow-up" size={16} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
+          )}
         </View>
-      </ScrollView>
 
-      {/* Floating Bottom Navigation Tab Bar */}
-      <FloatingTabBar
-        activeTab="explore"
-        onTabPress={(tab) => {
-          if (tab === 'explore' && onNavigateHome) {
-            onNavigateHome();
-          }
-        }}
-      />
+        {renderFollowUp(data)}
+      </>
+    );
+  };
+
+  const isResults = viewMode === 'results';
+  const headerHeight = insets.top + spacing.sm * 2 + touchTarget;
+
+  return (
+    <View style={styles.root} onLayout={handleRootLayout}>
+      {/* Home view (Figma 67:1435). Stays mounted underneath the results sheet. */}
+      <View
+        style={StyleSheet.absoluteFill}
+        pointerEvents={isResults ? 'none' : 'auto'}
+        aria-hidden={isResults}
+      >
+        <AiHomeComposer
+          query={searchQuery}
+          onChangeQuery={(text) => {
+            searchVoice.cancel(); // what is typed wins over what is still being heard
+            setSearchQuery(text);
+          }}
+          onSubmit={handleSubmitSearch}
+          onVoiceSearch={searchVoice.toggle}
+          isListening={searchVoice.isListening}
+          onWordmarkAreaLayout={handleWordmarkAreaLayout}
+        />
+      </View>
+
+      {/* Results view (Figma 67:955), a sheet that slides up from the bottom. It has no backdrop of
+          its own: the home background shows behind the header, so dragging it leaves no seam. */}
+      {sheetMounted && (
+        <Animated.View
+          style={[styles.resultsContainer, sheetStyle]}
+          pointerEvents={isResults ? 'auto' : 'none'}
+          aria-hidden={!isResults}
+        >
+          <AiSwipeDownArea
+            progress={progress}
+            travel={rootHeight}
+            headerHeight={headerHeight}
+            follow={!reduceMotion}
+            onClose={handleBackToComposer}
+          >
+            {/* Clear room for the header. A drag that starts here pulls the results down. */}
+            <View style={{ height: headerHeight }} />
+
+            <KeyboardSafeScrollView
+              ScrollComponent={AiSwipeDownScrollView}
+              containerStyle={styles.sheetBody}
+              contentContainerStyle={styles.scrollContent}
+              showsVerticalScrollIndicator={false}
+              ref={scrollRef}
+              onScroll={handleResultsScroll}
+              onContentSizeChange={restoreScroll}
+              scrollEventThrottle={16}
+            >
+              {renderResults()}
+            </KeyboardSafeScrollView>
+          </AiSwipeDownArea>
+        </Animated.View>
+      )}
+
+      {/* One header for both views. It never moves; the added-products icon fades in with the results.
+          The wordmark is drawn over its middle by the overlay below. */}
+      <View style={[styles.headerRow, { top: insets.top }]} pointerEvents="box-none">
+        <AiGlassBackButton
+          onPress={handleHeaderBack}
+          accessibilityLabel={isResults ? 'Back to search' : 'Back to shopping'}
+        />
+        <Animated.View style={notesStyle} pointerEvents={isResults ? 'auto' : 'none'} aria-hidden={!isResults}>
+          <TouchableOpacity
+            style={styles.headerButton}
+            activeOpacity={0.7}
+            disabled={!isResults}
+            onPress={handleOpenList}
+            accessibilityRole="button"
+            accessibilityLabel={`Shopping list, ${listCount} ${listCount === 1 ? 'item' : 'items'}`}
+          >
+            <View style={styles.notes}>
+              <View style={styles.notesIcon}>
+                <SvgXml xml={icons.notes} {...icons.iconSize.notes} />
+              </View>
+              {listCount > 0 && (
+                <View style={styles.notesBadge}>
+                  <Text style={styles.notesBadgeText} maxFontSizeMultiplier={1.2}>
+                    {listCount}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
+
+      {/* The wordmark is one element for the whole transition: centre of home -> results header. */}
+      <Animated.View pointerEvents="none" style={[styles.logo, logoStyle]}>
+        <Image
+          source={require('../../assets/images/ai/home/wordmark.png')}
+          style={styles.logoImage}
+          resizeMode="contain"
+          accessibilityRole="image"
+          accessibilityLabel="Swippe"
+        />
+      </Animated.View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  // ==========================
-  // RESULTS STYLES (67:955)
-  // ==========================
-  resultsContainer: {
-    flex: 1,
-    backgroundColor: '#F7F5EE',
-  },
-  resultsSafeHeader: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#ECEAE2',
-  },
-  resultsHeaderRow: {
+  root: { flex: 1, overflow: 'hidden' },
+  flex: { flex: 1 },
+  resultsContainer: { ...StyleSheet.absoluteFill },
+  // Row height and padding fix where the header centre is; the logo overlay depends on them.
+  headerRow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: aiHome.gutter,
+    paddingVertical: spacing.sm,
   },
-  resultsBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F3F4F0',
+  headerButton: {
+    width: touchTarget,
+    height: touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  resultsHeaderBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EAF4EE',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 5,
-  },
-  resultsBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#075E50',
-    letterSpacing: 0.5,
-  },
-  historyBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F3F4F0',
+  notes: { width: results.notes.width, height: results.notes.height },
+  notesIcon: { position: 'absolute', left: 0, bottom: 0 },
+  notesBadge: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    minWidth: results.notes.badge,
+    height: results.notes.badge,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: spacing.xs,
+    borderRadius: radii.full,
+    backgroundColor: colors.brandRed,
   },
-  resultsTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    paddingTop: 4,
+  notesBadgeText: {
+    fontFamily: fontFamilies.interExtraBold,
+    fontSize: results.type.badge,
+    color: colors.textInverse,
   },
-  resultsTitleGroup: {},
-  resultsHeading: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.primaryDark,
-    letterSpacing: -0.4,
-  },
-  resultsSubHeading: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textMutedDark,
-  },
-  resultsLocationPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F3F4F0',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    gap: 4,
-  },
-  resultsLocationText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primaryDark,
-  },
-  resultsScroll: {
+  logo: { position: 'absolute', top: 0, left: 0, width: wordmark.width, height: wordmark.height },
+  logoImage: { width: wordmark.width, height: wordmark.height },
+  sheetBody: {
     flex: 1,
+    overflow: 'hidden',
+    borderTopLeftRadius: results.sheetRadius,
+    borderTopRightRadius: results.sheetRadius,
+    backgroundColor: colors.aiSheet,
   },
-  resultsScrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: Platform.OS === 'ios' ? 100 : 80,
+  scrollContent: {
+    gap: results.sectionGap,
+    paddingHorizontal: results.edge,
+    paddingTop: results.edge,
+    // Clears the floating tab bar.
+    paddingBottom: spacing['5xl'] * 2,
   },
+  conversation: { gap: results.gap },
+  recommendations: { gap: results.groupGap },
+  results: { gap: spacing.md },
   queryCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#ECEAE2',
+    gap: spacing.md,
+    padding: results.cardPadding,
+    borderRadius: results.cardRadius,
+    backgroundColor: colors.surfaceWhite,
   },
-  queryHeaderRow: {
+  queryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  eyebrow: { fontFamily: fontFamilies.interBold, fontSize: results.type.micro, color: colors.aiButton },
+  queryText: {
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.query,
+    lineHeight: results.type.queryLine,
+    color: colors.aiInk,
+  },
+  queryFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    gap: spacing.md,
   },
-  queryTagRow: {
+  queryStatus: {
+    flex: 1,
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.eyebrow,
+    color: colors.aiTextMuted,
+  },
+  editSearch: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-  },
-  queryCardTag: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#075E50',
-    letterSpacing: 0.6,
-  },
-  editSearchBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    gap: spacing.sm - 2,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.full,
+    backgroundColor: colors.aiEditPill,
   },
   editSearchText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#075E50',
+    fontFamily: fontFamilies.interSemiBold,
+    fontSize: results.type.small,
+    color: colors.aiButton,
   },
-  queryBodyText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.primaryDark,
-    fontStyle: 'italic',
-    marginBottom: 8,
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  chip: {
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm - 2,
+    borderRadius: radii.full,
+    backgroundColor: colors.aiChip,
   },
-  queryStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
+  chipText: { fontFamily: fontFamilies.interSemiBold, fontSize: results.type.eyebrow, color: colors.aiInk },
+  assistantCard: {
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: results.edge,
+    borderRadius: results.cardRadius,
+    backgroundColor: colors.surfaceWhite,
   },
-  detectedGreenDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#075E50',
-  },
-  queryStatusText: {
-    fontSize: 11.5,
-    color: colors.textMutedDark,
-    fontWeight: '500',
-  },
-  tagsWrapper: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  tagPill: {
-    backgroundColor: '#D8F36A',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  tagPillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#075E50',
-  },
-  assistantReplyCard: {
-    backgroundColor: '#E8EFE6',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#D7E3D4',
-  },
-  assistantTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 6,
-  },
-  sparkleIconCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  assistantTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   assistantTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#075E50',
+    flex: 1,
+    fontFamily: fontFamilies.interBold,
+    fontSize: results.type.title,
+    color: colors.aiInk,
   },
   assistantBody: {
-    fontSize: 12.5,
-    color: '#2A4D45',
-    lineHeight: 18,
-    marginBottom: 8,
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.body,
+    lineHeight: results.type.bodyLine,
+    color: colors.aiInk,
   },
-  assistantDisclaimer: {
-    fontSize: 10.5,
-    color: '#5C7C74',
-    fontStyle: 'italic',
+  disclaimer: {
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.eyebrow,
+    lineHeight: 15,
+    color: colors.aiTextMuted,
   },
-  productsSectionHeader: {
-    marginBottom: 10,
-    paddingHorizontal: 2,
-  },
-  productsCountHeading: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.primaryDark,
-    letterSpacing: -0.2,
-  },
-  productsSubCount: {
-    fontSize: 11.5,
-    color: colors.textMutedDark,
-    marginTop: 1,
-  },
-  followUpCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
-    marginTop: 6,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#ECEAE2',
-  },
-  followUpTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.primaryDark,
-    marginBottom: 10,
-  },
-  suggestedFollowUpPill: {
+  sectionHeading: { gap: 5 },
+  sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F3F5F1',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 12,
-    marginBottom: 10,
-    gap: 6,
+    justifyContent: 'space-between',
+    gap: spacing.md,
   },
-  suggestedFollowUpText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#075E50',
+  sectionTitle: {
+    flexShrink: 1,
+    fontFamily: fontFamilies.interBold,
+    fontSize: results.type.heading,
+    color: colors.aiInk,
   },
-  followUpInputRow: {
+  sectionCount: {
+    fontFamily: fontFamilies.interSemiBold,
+    fontSize: results.type.small,
+    color: colors.aiButton,
+  },
+  sectionSub: {
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.small,
+    lineHeight: 17,
+    color: colors.aiTextMuted,
+  },
+  notFoundCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8F9F7',
-    borderRadius: 12,
-    paddingHorizontal: 10,
+    gap: spacing.md,
+    padding: results.cardPadding,
+    borderRadius: results.cardRadius,
+    backgroundColor: colors.surfaceWhite,
+  },
+  notFoundText: { flex: 1, gap: spacing.xs },
+  notFoundTitle: { fontFamily: fontFamilies.interBold, fontSize: results.type.heading, color: colors.aiInk },
+  notFoundBody: { fontFamily: fontFamilies.interSemiBold, fontSize: results.type.body, color: colors.aiInk },
+  notFoundHint: {
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.small,
+    color: colors.aiTextMuted,
+  },
+  followUp: { gap: spacing.md },
+  followUpTitle: { fontFamily: fontFamilies.interBold, fontSize: results.type.heading, color: colors.aiInk },
+  suggestionTarget: {
+    minHeight: touchTarget,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+  },
+  suggestion: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 1,
+    borderRadius: radii.full,
     borderWidth: 1,
-    borderColor: '#E6E8E4',
+    borderColor: colors.aiBorder,
   },
-  followUpInput: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.textDark,
-    paddingVertical: 10,
+  suggestionText: {
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.small,
+    color: colors.aiButton,
   },
-  sendFollowUpBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#075E50',
+  composer: {
+    gap: spacing.md,
+    padding: spacing.lg - 2,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.aiBorder,
+    backgroundColor: colors.surfaceWhite,
+  },
+  composerInput: {
+    minHeight: 40,
+    padding: 0,
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.body,
+    lineHeight: results.type.bodyLine,
+    color: colors.aiInk,
+    ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
+  },
+  composerControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  composerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  micFollowUp: {
+    width: touchTarget,
+    height: touchTarget,
+    borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 6,
+  },
+  micListening: { backgroundColor: colors.accentLime },
+  composerLabel: {
+    fontFamily: fontFamilies.interRegular,
+    fontSize: results.type.eyebrow,
+    color: colors.aiTextMuted,
   },
 });

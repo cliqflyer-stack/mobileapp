@@ -8,8 +8,8 @@ import {
   TextStyle,
   ActivityIndicator,
 } from 'react-native';
-import { Ionicons, FontAwesome, AntDesign, Feather, MaterialIcons } from '@expo/vector-icons';
-import { colors, typography, spacing, radii } from '../../theme';
+import { Ionicons, AntDesign, Feather } from '@expo/vector-icons';
+import { colors, spacing } from '../../theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'social' | 'outline' | 'text';
 
@@ -25,6 +25,7 @@ interface ButtonProps {
   socialType?: 'facebook' | 'google' | 'apple' | 'email';
   loading?: boolean;
   disabled?: boolean;
+  accessibilityLabel?: string;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -39,6 +40,7 @@ export const Button: React.FC<ButtonProps> = ({
   socialType,
   loading = false,
   disabled = false,
+  accessibilityLabel,
 }) => {
   const isPrimary = variant === 'primary';
   const isSecondary = variant === 'secondary';
@@ -83,6 +85,8 @@ export const Button: React.FC<ButtonProps> = ({
         onPress={onPress}
         disabled={disabled || loading}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
         style={[styles.textButton, style]}
       >
         <Text style={[styles.textButtonLabel, textStyle]}>{label}</Text>
@@ -95,6 +99,9 @@ export const Button: React.FC<ButtonProps> = ({
       onPress={onPress}
       disabled={disabled || loading}
       activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: disabled || loading }}
       style={[
         styles.base,
         isPrimary && styles.primary,

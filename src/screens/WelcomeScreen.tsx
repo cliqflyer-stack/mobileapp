@@ -1,13 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, Dimensions } from 'react-native';
-import { colors, typography, spacing, radii } from '../theme';
-import {
-  AppHeader,
-  Button,
-  Chip,
-  HeroSticker,
-  ScreenWrapper,
-} from '../components/ui';
+import { StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
+import Animated, { Easing, FadeIn } from 'react-native-reanimated';
+import { colors, spacing, radii } from '../theme';
+import { AppHeader, Button, Chip, ScreenWrapper } from '../components/ui';
 
 interface WelcomeScreenProps {
   onCreateAccount: () => void;
@@ -15,7 +11,14 @@ interface WelcomeScreenProps {
   onContinueAsGuest: () => void;
 }
 
-const { width } = Dimensions.get('window');
+const ENTER_MS = 450;
+const STAGGER_MS = 80;
+
+// A calm ease-out fade, staggered top to bottom. No spring and no movement, so nothing bounces.
+const enter = (index: number) =>
+  FadeIn.delay(index * STAGGER_MS)
+    .duration(ENTER_MS)
+    .easing(Easing.out(Easing.cubic));
 
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onCreateAccount,
@@ -23,42 +26,31 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onContinueAsGuest,
 }) => {
   return (
-    <ScreenWrapper>
-      {/* Branding Header with Bell notification */}
+    <ScreenWrapper contentContainerStyle={styles.content}>
       <AppHeader rightAction="bell" onRightPress={() => {}} />
 
-      {/* Main Hero Display Heading */}
-      <View style={styles.titleSection}>
-        <Text style={styles.titleText}>A little flip.</Text>
-        <Text style={styles.titleText}>A lot of savings.</Text>
-      </View>
+      <Animated.View entering={enter(0)} style={styles.hero}>
+        <Image
+          source={require('../../assets/images/welcome/swippe-hero.png')}
+          style={styles.heroImage}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          accessibilityRole="image"
+          accessibilityLabel="Swippe — your everyday advantage"
+        />
+      </Animated.View>
 
-      {/* Hero Visual Card with High-Res Grocery Image & "more for less" Sticker */}
-      <View style={styles.heroCardContainer}>
-        <View style={styles.heroImageWrapper}>
-          <Image
-            source={require('../../assets/images/hero_grocery.jpg')}
-            style={styles.heroImage}
-            resizeMode="cover"
-          />
-          <HeroSticker style={styles.heroSticker} />
-        </View>
-      </View>
-
-      {/* Description copy */}
-      <Text style={styles.descriptionText}>
+      <Animated.Text entering={enter(1)} style={styles.descriptionText}>
         Your neighbourhood deals, weekly flyers and a clever little shopping companion.
-      </Text>
+      </Animated.Text>
 
-      {/* Feature Pills */}
-      <View style={styles.chipsRow}>
-        <Chip label="Find nearby" />
-        <Chip label="Compare smarter" />
-        <Chip label="Save your picks" />
-      </View>
+      <Animated.View entering={enter(2)} style={styles.chipsRow}>
+        <Chip label="Find nearby" style={styles.chip} textStyle={styles.chipText} />
+        <Chip label="Compare smarter" style={styles.chip} textStyle={styles.chipText} />
+        <Chip label="Save your picks" style={styles.chip} textStyle={styles.chipText} />
+      </Animated.View>
 
-      {/* Action Buttons */}
-      <View style={styles.actionSection}>
+      <Animated.View entering={enter(3)} style={styles.actionSection}>
         <Button
           label="Create an account"
           showArrow
@@ -66,111 +58,92 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           variant="primary"
           style={styles.primaryButton}
           onPress={onCreateAccount}
+          accessibilityLabel="Create an account"
         />
-
         <Button
           label="Sign in"
           variant="secondary"
           style={styles.secondaryButton}
           onPress={onSignIn}
+          accessibilityLabel="Sign in"
         />
-
         <Button
           label="Just browsing? Continue as guest"
           variant="text"
           style={styles.guestButton}
           textStyle={styles.guestButtonText}
           onPress={onContinueAsGuest}
+          accessibilityLabel="Continue as guest"
         />
-      </View>
+      </Animated.View>
 
-      {/* Legal & Reference Footnote */}
-      <Text style={styles.footnote}>
-        By continuing, you agree to our Terms & Privacy Policy. Concept experience • all displayed offers are illustrative.
-      </Text>
+      <Animated.Text entering={enter(4)} style={styles.footnote}>
+        By continuing, you agree to our Terms & Privacy Policy. Concept experience • all displayed
+        offers are illustrative.
+      </Animated.Text>
     </ScreenWrapper>
   );
 };
 
 const styles = StyleSheet.create({
-  titleSection: {
-    marginTop: spacing.md,
-    marginBottom: spacing.md,
+  content: {
+    paddingHorizontal: spacing['2xl'],
+    gap: 18,
   },
-  titleText: {
-    fontSize: 30,
-    fontWeight: '800',
-    lineHeight: 34,
-    color: colors.primaryDark,
-    letterSpacing: -0.4,
-  },
-  heroCardContainer: {
-    backgroundColor: colors.sageContainer,
-    borderRadius: 28,
-    padding: 12,
-    marginVertical: spacing.xs,
+  hero: {
     height: 260,
-  },
-  heroImageWrapper: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 20,
+    borderRadius: radii['3xl'],
+    backgroundColor: colors.accentLime,
     overflow: 'hidden',
-    position: 'relative',
   },
   heroImage: {
     width: '100%',
     height: '100%',
   },
-  heroSticker: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-  },
   descriptionText: {
     fontSize: 16,
-    fontWeight: '500',
-    lineHeight: 22,
+    lineHeight: 21.6,
     color: colors.primaryDark,
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
   },
   chipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: spacing.lg,
+    gap: spacing.sm,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  chipText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   actionSection: {
-    gap: 10,
-    marginTop: spacing.xs,
+    gap: spacing.sm,
   },
   primaryButton: {
     height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.primary,
+    borderRadius: radii.full,
+    marginVertical: 0,
   },
   secondaryButton: {
     height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.surfaceWhite,
-    borderWidth: 1,
-    borderColor: '#D8DFD7',
+    borderRadius: radii.full,
+    borderColor: colors.borderButton,
+    marginVertical: 0,
   },
   guestButton: {
-    paddingVertical: spacing.xs,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   guestButtonText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '400',
     color: colors.primary,
   },
   footnote: {
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: '#697773',
-    textAlign: 'center',
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.sm,
+    fontSize: 10,
+    lineHeight: 13.5,
+    color: colors.textMutedDark,
   },
 });

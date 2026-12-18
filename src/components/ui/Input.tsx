@@ -18,6 +18,7 @@ interface InputProps extends TextInputProps {
   leftIcon?: keyof typeof Feather.glyphMap | keyof typeof Ionicons.glyphMap;
   isPassword?: boolean;
   containerStyle?: ViewStyle;
+  ref?: React.ComponentProps<typeof TextInput>['ref'];
 }
 
 export const Input: React.FC<InputProps> = ({

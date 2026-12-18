@@ -1,0 +1,205 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import Svg, { Path } from 'react-native-svg';
+import * as SplashScreen from 'expo-splash-screen';
+import { colors, splashMotion } from '../../theme';
+import { DIAMOND_BOX, LOGO_VIEWBOX, THE_PATHS, WORDMARK_PATHS } from './logoPaths';
+import { SplashPattern } from './SplashPattern';
+
+// Keep the native splash up until this overlay has drawn its first frame. Called while the
+// module loads, which is before the first render, as the Expo docs require.
+SplashScreen.preventAutoHideAsync().catch(() => {
+  // Already hidden, or not supported on this platform.
+});
+
+// The logo's size and place match the native splash image on each platform.
+const IS_ANDROID = Platform.OS === 'android';
+const LOGO_WIDTH = IS_ANDROID ? splashMotion.androidLogoWidth : splashMotion.logoWidth;
+/** How far above the exact center the logo sits. Android's native logo is centered. */
+const LOGO_LIFT = IS_ANDROID ? 0 : splashMotion.logoLift;
+const SCALE = LOGO_WIDTH / LOGO_VIEWBOX.width;
+const LOGO_HEIGHT = LOGO_VIEWBOX.height * SCALE;
+
+// The logo's corner mark is a rounded square standing on a corner (turned 45 degrees). DIAMOND_BOX
+// is its bounding box in that pose; rounding the corners shaves a little off the point of each
+// corner, which is why the side is a bit more than box / sqrt(2).
+const SQUARE_RADIUS_RATIO = 0.11;
+const SQUARE_SIDE = (DIAMOND_BOX.size / (Math.SQRT2 - 2 * (Math.SQRT2 - 1) * SQUARE_RADIUS_RATIO)) * SCALE;
+const SQUARE_CENTER_X = (DIAMOND_BOX.x + DIAMOND_BOX.size / 2) * SCALE;
+const SQUARE_CENTER_Y = (DIAMOND_BOX.y + DIAMOND_BOX.size / 2) * SCALE;
+/** The pose in the native splash image, and where the turn starts. */
+const START_ANGLE = 45;
+const DEG_TO_RAD = Math.PI / 180;
+
+interface AnimatedSplashProps {
+  /** The app has what it needs to show its first screen. */
+  ready: boolean;
+  /** The splash has faded out completely and can be removed. */
+  onFinished: () => void;
+}
+
+/**
+ * Launch screen. The first frame is identical to the native splash (lime background, complete
+ * logo, leaning like the reference video, at the same size and position), so the hand-off is
+ * invisible. On Android the logo is smaller and centered, because the system would crop a bigger
+ * native one. The logo never moves or resizes. The square in the
+ * logo's corner stays where it is and turns slowly and steadily, with a soft shadow that keeps
+ * pointing the same way on screen, while faint doodles fade in on the background. Once the app is
+ * ready and the minimum time has passed, the screen dissolves to reveal the app.
+ */
+export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinished }) => {
+  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
+  const [laidOut, setLaidOut] = useState(false);
+  const [minElapsed, setMinElapsed] = useState(false);
+  const exiting = useRef(false);
+
+  /** Degrees turned since the start pose; loops every 90 because a square repeats. */
+  const spin = useSharedValue(0);
+  /** 0 -> 1: the shadow and the background doodles appear. */
+  const shadowIn = useSharedValue(0);
+  const patternIn = useSharedValue(0);
+  const opacity = useSharedValue(1);
+
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => active && setReduceMotion(value))
+      .catch(() => active && setReduceMotion(false));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Start once the first frame is on screen and we know whether to animate.
+  const started = laidOut && reduceMotion !== null;
+  useEffect(() => {
+    if (!started) return;
+    SplashScreen.hideAsync().catch(() => {
+      // Already hidden.
+    });
+    if (reduceMotion) {
+      // Nothing moves and nothing fades: the finished picture is there at once.
+      shadowIn.value = 1;
+      patternIn.value = 1;
+    } else {
+      // Constant speed, restarting every quarter turn (which looks identical).
+      spin.value = withRepeat(
+        withTiming(90, { duration: splashMotion.squareSpinPeriod, easing: Easing.linear }),
+        -1,
+        false,
+      );
+      shadowIn.value = withTiming(1, { duration: splashMotion.squareShadowIn, easing: Easing.out(Easing.quad) });
+      patternIn.value = withTiming(1, { duration: splashMotion.patternIn, easing: Easing.out(Easing.quad) });
+    }
+    const timer = setTimeout(
+      () => setMinElapsed(true),
+      reduceMotion ? splashMotion.minVisibleReducedMotion : splashMotion.minVisible,
+    );
+    return () => clearTimeout(timer);
+  }, [started, reduceMotion, spin, shadowIn, patternIn]);
+
+  const finish = useCallback(() => onFinished(), [onFinished]);
+
+  useEffect(() => {
+    if (!ready || !minElapsed || exiting.current) return;
+    exiting.current = true;
+    opacity.value = withTiming(0, { duration: splashMotion.fadeOut, easing: Easing.inOut(Easing.quad) }, (done) => {
+      if (done) scheduleOnRN(finish);
+    });
+  }, [ready, minElapsed, opacity, finish]);
+
+  const rootStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  const squareStyle = useAnimatedStyle(() => {
+    const angle = START_ANGLE + spin.value;
+    // The logo is tilted counter-clockwise, so on screen the square is that much further round
+    // the other way (screen angles run clockwise).
+    const rad = (angle - splashMotion.logoTilt) * DEG_TO_RAD;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    // A box-shadow offset is measured in the box's own (turning) frame. Rotating the wanted
+    // on-screen offset backwards by the same angle keeps the shadow pointing down and to the right.
+    const { offsetX: dx, offsetY: dy, blur, opacity: strength } = splashMotion.squareShadow;
+    return {
+      transform: [{ rotate: `${angle}deg` }],
+      boxShadow: [
+        {
+          offsetX: dx * cos + dy * sin,
+          offsetY: -dx * sin + dy * cos,
+          blurRadius: blur,
+          color: `rgba(${colors.brandInkRgb}, ${strength * shadowIn.value})`,
+        },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View
+      style={[styles.root, rootStyle]}
+      onLayout={() => setLaidOut(true)}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel="Swippe"
+      accessibilityViewIsModal
+    >
+      <SplashPattern progress={patternIn} />
+
+      <View style={styles.logo}>
+        <Svg
+          width={LOGO_WIDTH}
+          height={LOGO_HEIGHT}
+          viewBox={`0 0 ${LOGO_VIEWBOX.width} ${LOGO_VIEWBOX.height}`}
+        >
+          {WORDMARK_PATHS.map((d, i) => (
+            <Path key={`w${i}`} d={d} fill={colors.brandInk} />
+          ))}
+          {THE_PATHS.map((d, i) => (
+            <Path key={`t${i}`} d={d} fill={colors.surfaceWhite} />
+          ))}
+        </Svg>
+
+        <Animated.View pointerEvents="none" style={[styles.square, squareStyle]} />
+      </View>
+    </Animated.View>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: colors.accentLime,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Centers the logo LOGO_LIFT above the middle, like the native image.
+    paddingBottom: LOGO_LIFT * 2,
+    zIndex: 100,
+    elevation: 100,
+  },
+  logo: {
+    width: LOGO_WIDTH,
+    height: LOGO_HEIGHT,
+    // Turns about its own center, taking the square and its shadow along.
+    transform: [{ rotate: `${-splashMotion.logoTilt}deg` }],
+  },
+  square: {
+    position: 'absolute',
+    left: SQUARE_CENTER_X - SQUARE_SIDE / 2,
+    top: SQUARE_CENTER_Y - SQUARE_SIDE / 2,
+    width: SQUARE_SIDE,
+    height: SQUARE_SIDE,
+    borderRadius: SQUARE_SIDE * SQUARE_RADIUS_RATIO,
+    backgroundColor: colors.surfaceWhite,
+  },
+});

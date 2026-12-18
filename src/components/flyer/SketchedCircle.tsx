@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { StyleSheet, View, StyleProp, ViewStyle } from 'react-native';
 import Svg, { Defs, Mask, Path, Rect, Image as SvgImage } from 'react-native-svg';
 
@@ -52,6 +52,8 @@ interface SketchedCircleProps {
 /** The marker ring around the selected product, drawn on as if by hand. */
 export const SketchedCircle: React.FC<SketchedCircleProps> = ({ width, height, style }) => {
   const [progress, setProgress] = useState(0);
+  // On web every ring shares one document, so each needs its own mask.
+  const maskId = `pen-reveal-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   useEffect(() => {
     let frame = 0;
@@ -82,7 +84,7 @@ export const SketchedCircle: React.FC<SketchedCircleProps> = ({ width, height, s
       >
         <Defs>
           <Mask
-            id="pen-reveal"
+            id={maskId}
             maskUnits="userSpaceOnUse"
             x={0}
             y={0}
@@ -123,7 +125,7 @@ export const SketchedCircle: React.FC<SketchedCircleProps> = ({ width, height, s
           href={ringImage}
           width={ART_WIDTH}
           height={ART_HEIGHT}
-          mask="url(#pen-reveal)"
+          mask={`url(#${maskId})`}
         />
       </Svg>
     </View>

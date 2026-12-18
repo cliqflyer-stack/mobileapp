@@ -1,10 +1,10 @@
+/* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect -- legacy Animated + PanResponder gesture code keeps drag state in refs and syncs sheet state from props; rewriting the gesture layer is out of scope */
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Image,
   Animated,
   PanResponder,
   Platform,
@@ -15,34 +15,45 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
+import { CachedImage } from '../ui/CachedImage';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Product, LegalLinks } from '../../data/flyerData';
 import { colors, radii } from '../../theme';
 import { Button } from '../ui/Button';
+import { isWebUrl } from '../../navigation/links';
+import { shareDeal } from '../../services/shareDeal';
 
 interface ProductBottomSheetProps {
   product: Product | null;
   legal?: LegalLinks;
   onClose: () => void;
-  onAddToList?: (product: Product) => void;
-  onToggleFavorite?: (product: Product) => void;
+  inList: boolean;
+  onToggleList: (product: Product) => void;
+  watched: boolean;
+  /** True while a change to the watch list is on its way. */
+  watchBusy: boolean;
+  onToggleWatch: (product: Product) => void;
 }
 
 /**
  * Snap points (fractions of the screen height):
- *  - COLLAPSED: 35% of the screen visible on open (summary: image, price, add to list)
+ *  - COLLAPSED: 35% of the screen visible on open (summary: image, price, web url or share)
  *  - EXPANDED:  75% visible once the user scrolls/drags up (full details + policy links)
  * The sheet itself is 75% tall; translateY moves it between snap points.
  */
-const COLLAPSED_VISIBLE_FRACTION = 0.35;
+/** Share of the screen the sheet covers when it opens. */
+export const COLLAPSED_VISIBLE_FRACTION = 0.35;
 const EXPANDED_VISIBLE_FRACTION = 0.75;
 
 export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   product,
   legal,
   onClose,
-  onAddToList,
-  onToggleFavorite,
+  inList,
+  onToggleList,
+  watched,
+  watchBusy,
+  onToggleWatch,
 }) => {
   const { height: screenHeight } = useWindowDimensions();
   const sheetHeight = Math.round(screenHeight * EXPANDED_VISIBLE_FRACTION);
@@ -51,8 +62,6 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   const HIDDEN_Y = sheetHeight;
 
   const [activeProduct, setActiveProduct] = useState<Product | null>(product);
-  const [isFavorite, setIsFavorite] = useState(false);
-  const [isAdded, setIsAdded] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const translateY = useRef(new Animated.Value(HIDDEN_Y)).current;
@@ -84,8 +93,6 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   useEffect(() => {
     if (product) {
       setActiveProduct(product);
-      setIsAdded(false);
-      setIsFavorite(false);
       scrollOffset.current = 0;
       snapTo(COLLAPSED_Y);
     } else {
@@ -143,7 +150,7 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   if (!displayProduct) return null;
 
   // Either price is null when the flyer shows the product without one.
-  const { offerPrice, regularPrice } = displayProduct;
+  const { offerPrice, regularPrice, webUrl } = displayProduct;
   const discountPercent =
     offerPrice !== null && regularPrice !== null && regularPrice > 0
       ? Math.max(0, Math.round((1 - offerPrice / regularPrice) * 100))
@@ -151,15 +158,8 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
 
   const options = displayProduct.options ?? [];
 
-  const handleFavoritePress = () => {
-    setIsFavorite((prev) => !prev);
-    onToggleFavorite?.(displayProduct);
-  };
-
-  const handleAddPress = () => {
-    setIsAdded(true);
-    onAddToList?.(displayProduct);
-  };
+  // Without a price there is nothing to compare a later one with.
+  const canWatch = watched || offerPrice !== null || regularPrice !== null;
 
   const openLink = (url?: string | null) => {
     if (url) Linking.openURL(url).catch(() => {});
@@ -192,7 +192,7 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
         <View style={styles.headerRow}>
           <View style={styles.titleMeta}>
             <Text style={styles.categoryBrandText}>
-              {displayProduct.brand.toUpperCase()} · {displayProduct.category.toUpperCase()}
+              {[displayProduct.brand, displayProduct.category].filter(Boolean).join(' · ').toUpperCase()}
             </Text>
             <Text style={styles.productTitleText} numberOfLines={2}>
               {displayProduct.name}
@@ -212,7 +212,13 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
         {/* Summary row (always visible at 35%) */}
         <View style={styles.bodyRow}>
           <View style={styles.imageCard}>
-            <Image source={displayProduct.image} style={styles.productImage} resizeMode="contain" />
+            {/* The key drops the previous product's picture while this one loads. */}
+            <CachedImage
+              key={displayProduct.id}
+              source={displayProduct.image}
+              style={styles.productImage}
+              contentFit="contain"
+            />
           </View>
 
           <View style={styles.detailsColumn}>
@@ -238,26 +244,41 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
 
         {/* Actions (always visible at 35%) */}
         <View style={styles.actionsFooter}>
-          <View style={styles.addToListWrapper}>
-            <Button
-              label={isAdded ? 'Added to list ✓' : 'Add to shopping list'}
-              variant="primary"
-              onPress={handleAddPress}
-              style={isAdded ? styles.addedButton : undefined}
-            />
+          <View style={styles.primaryAction}>
+            {isWebUrl(webUrl) ? (
+              <Button label="Web url" iconName="open-outline" onPress={() => openLink(webUrl)} />
+            ) : (
+              <Button
+                label="Share Deal"
+                iconName="share-social-outline"
+                onPress={() => shareDeal(displayProduct.id, displayProduct.name)}
+              />
+            )}
           </View>
 
           <TouchableOpacity
-            onPress={handleFavoritePress}
+            onPress={() => onToggleList(displayProduct)}
             activeOpacity={0.7}
-            style={[styles.favoriteButton, isFavorite && styles.favoriteButtonActive]}
-            accessibilityLabel="Add to favourites"
+            style={[styles.iconAction, inList && styles.iconActionOn]}
+            accessibilityRole="button"
+            accessibilityLabel={inList ? 'Remove from shopping list' : 'Add to shopping list'}
+            accessibilityState={{ selected: inList }}
           >
-            <Ionicons
-              name={isFavorite ? 'heart' : 'heart-outline'}
-              size={22}
-              color={isFavorite ? colors.brandRed : colors.primaryDark}
-            />
+            <Feather name={inList ? 'check' : 'plus'} size={22} color={colors.primaryDark} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => onToggleWatch(displayProduct)}
+            disabled={watchBusy || !canWatch}
+            activeOpacity={0.7}
+            style={[styles.iconAction, watched && styles.iconActionOn, !canWatch && styles.iconActionOff]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              watched ? 'Stop watching the price' : canWatch ? 'Watch the price' : 'No price to watch'
+            }
+            accessibilityState={{ selected: watched, busy: watchBusy, disabled: watchBusy || !canWatch }}
+          >
+            <Ionicons name={watched ? 'eye' : 'eye-outline'} size={22} color={colors.primaryDark} />
           </TouchableOpacity>
         </View>
 
@@ -462,13 +483,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  addToListWrapper: {
+  primaryAction: {
     flex: 1,
   },
-  addedButton: {
-    backgroundColor: colors.primaryDark,
-  },
-  favoriteButton: {
+  iconAction: {
     width: 48,
     height: 48,
     borderRadius: 14,
@@ -478,9 +496,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.surfaceWhite,
   },
-  favoriteButtonActive: {
-    borderColor: colors.dealChipBg,
-    backgroundColor: colors.dealChipBg,
+  iconActionOn: {
+    borderColor: colors.accentLime,
+    backgroundColor: colors.accentLime,
+  },
+  iconActionOff: {
+    opacity: 0.4,
   },
   detailsScroll: {
     flex: 1,

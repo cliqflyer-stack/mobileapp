@@ -8,17 +8,5 @@ export const backgroundShapes =
 export const chevronLeft =
   '<svg width="7.7" height="13.7" viewBox="0 0 7.7 13.7" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M6.85 0.85L0.85 6.85L6.85 12.85" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#234D39"/></g></svg>';
 
-export const chevronDown =
-  '<svg width="8.7" height="5.2" viewBox="0 0 8.7 5.2" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M0.85 0.85L4.35 4.35L7.85 0.85" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#234D39"/></g></svg>';
-
-export const searchSparkle =
-  '<svg width="17.2833" height="17.2833" viewBox="0 0 17.2833 17.2833" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M12.7667 7.725C12.7667 11.0157 10.099 13.6833 6.80833 13.6833C3.51764 13.6833 0.85 11.0157 0.85 7.725C0.85 4.4343 3.51764 1.76667 6.80833 1.76667C10.099 1.76667 12.7667 4.4343 12.7667 7.725Z" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#496B50"/><path d="M11.85 12.7667L15.5167 16.4333M14.6 0.85V4.51667M12.7667 2.68333H16.4333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#496B50"/></g></svg>';
-
-export const quickSuggestion =
-  '<svg width="16.4171" height="18.8131" viewBox="0 0 16.4171 18.8131" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M14.6086 5.64167C13.5857 4.30297 12.1504 3.33848 10.5244 2.89728C8.89848 2.45608 7.17248 2.56274 5.61322 3.20077C4.05397 3.8388 2.74829 4.97268 1.89802 6.42712C1.04776 7.88157 0.700248 9.57558 0.909215 11.2473C1.11818 12.9191 1.87199 14.4754 3.05411 15.6758C4.23623 16.8762 5.78084 17.6538 7.44917 17.8884C9.1175 18.123 10.8167 17.8015 12.284 16.9736C13.7513 16.1458 14.9051 14.8576 15.5669 13.3083M14.6086 0.85V5.64167H9.81692" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#234D39"/><path d="M10.7753 8.51667C10.1629 8.01915 9.41198 7.72269 8.62491 7.66775C7.83785 7.61282 7.05301 7.80208 6.37749 8.20971C5.70197 8.61734 5.16869 9.22348 4.85041 9.94542C4.53214 10.6673 4.44438 11.4699 4.59911 12.2436C4.75384 13.0172 5.14352 13.7243 5.71498 14.2683C6.28644 14.8123 7.01183 15.1667 7.79217 15.2831C8.57251 15.3996 9.36977 15.2724 10.0752 14.919C10.7806 14.5656 11.3597 14.0031 11.7336 13.3083H7.90026V10.4333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#234D39"/></g></svg>';
-
-export const plus =
-  '<svg width="16.3667" height="16.3667" viewBox="0 0 16.3667 16.3667" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M8.18333 0.85V15.5167M0.85 8.18333H15.5167" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#234D39"/></g></svg>';
-
 export const mic =
   '<svg width="13.7" height="20.7" viewBox="0 0 13.7 20.7" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M6.85 0.85C8.50685 0.85 9.85 2.19315 9.85 3.85V9.85C9.85 11.5069 8.50685 12.85 6.85 12.85C5.19315 12.85 3.85 11.5069 3.85 9.85V3.85C3.85 2.19315 5.19315 0.85 6.85 0.85Z" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#234D39"/><path d="M0.85 8.85V10.85C0.85 12.4413 1.48214 13.9674 2.60736 15.0926C3.73258 16.2179 5.2587 16.85 6.85 16.85M6.85 16.85C8.4413 16.85 9.96742 16.2179 11.0926 15.0926C12.2179 13.9674 12.85 12.4413 12.85 10.85V8.85M6.85 16.85V19.85M6.85 19.85H3.85M6.85 19.85H9.85" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#234D39"/></g></svg>';

@@ -1,0 +1,183 @@
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
+import { useWatchlist } from '../../context/WatchlistContext';
+import type { WatchItem } from '../../data/listData';
+import { useInterFonts } from '../../hooks/useInterFonts';
+import { enablePriceAlerts } from '../../services/push';
+import { colors, lists, radii, spacing } from '../../theme';
+import { bell } from '../home/homeIcons';
+import { Button } from '../ui/Button';
+import { CalloutCard } from '../ui/CalloutCard';
+import { ListNotice } from './ListNotice';
+import { WatchCard } from './WatchCard';
+
+interface WatchListProps {
+  header: React.ReactElement;
+  bottomSpace: number;
+  editing: boolean;
+  onSignIn: () => void;
+  onOpenProduct: (flyerId: string, productId: string) => void;
+  onFindProduct: () => void;
+}
+
+function summary(items: readonly WatchItem[]): string {
+  const drops = items.filter((item) => item.status === 'drop').length;
+  if (drops === 0) return "No price drops yet. We'll keep looking.";
+  return `${drops} price ${drops === 1 ? 'drop' : 'drops'}. Your patience paid off.`;
+}
+
+export const WatchList: React.FC<WatchListProps> = ({
+  header,
+  bottomSpace,
+  editing,
+  onSignIn,
+  onOpenProduct,
+  onFindProduct,
+}) => {
+  const fonts = useInterFonts();
+  const { items, status, stale, signedIn, refresh, unwatch, setNotify } = useWatchlist();
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+
+  /** One change per card at a time; the card shows that it is on its way. */
+  const run = useCallback(async (id: string, work: () => Promise<unknown>) => {
+    setBusy((ids) => new Set(ids).add(id));
+    try {
+      await work();
+    } finally {
+      setBusy((ids) => new Set([...ids].filter((other) => other !== id)));
+    }
+  }, []);
+
+  const open = useCallback(
+    (item: WatchItem) => item.flyerId && onOpenProduct(item.flyerId, item.productId),
+    [onOpenProduct],
+  );
+  const toggleNotify = useCallback(
+    (item: WatchItem) =>
+      void run(item.id, async () => {
+        // The bell only turns on once this phone can really be notified.
+        if (!item.notify && !(await enablePriceAlerts())) return;
+        await setNotify(item.id, !item.notify);
+      }),
+    [run, setNotify],
+  );
+  const remove = useCallback((item: WatchItem) => void run(item.id, () => unwatch(item.id)), [run, unwatch]);
+
+  const placeholder = !signedIn ? (
+    <View style={styles.gap}>
+      <CalloutCard
+        iconName="pricetag-outline"
+        title="Sign in to watch prices"
+        subtitle="We compare each product's price with the day you added it, and can tell you when it drops."
+      />
+      <Button label="Sign in" onPress={onSignIn} />
+    </View>
+  ) : status === 'loading' ? (
+    <ActivityIndicator size="large" color={colors.primary} style={styles.loading} accessibilityLabel="Loading your watch list" />
+  ) : status === 'error' ? (
+    <View style={styles.gap}>
+      <CalloutCard
+        iconName="cloud-offline-outline"
+        title="Couldn't load your watch list"
+        subtitle="Check your connection and try again."
+      />
+      <Button label="Try again" variant="secondary" onPress={() => void refresh()} />
+    </View>
+  ) : (
+    <CalloutCard
+      iconName="eye-outline"
+      title="You're not watching anything yet"
+      subtitle="Open a product on a flyer and tap the eye to follow its price."
+    />
+  );
+
+  return (
+    <FlatList
+      data={signedIn ? items : []}
+      extraData={[busy, editing]}
+      keyExtractor={(item) => item.id}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
+      ListHeaderComponent={
+        <>
+          {header}
+          {signedIn && items.length > 0 ? (
+            <View style={styles.banner}>
+              <SvgXml xml={bell} />
+              <Text style={[styles.bannerText, fonts.regular]}>{summary(items)}</Text>
+            </View>
+          ) : null}
+        </>
+      }
+      ListEmptyComponent={placeholder}
+      ItemSeparatorComponent={Separator}
+      renderItem={({ item }) => (
+        <WatchCard
+          item={item}
+          editing={editing}
+          busy={busy.has(item.id)}
+          onOpen={open}
+          onToggleNotify={toggleNotify}
+          onRemove={remove}
+        />
+      )}
+      ListFooterComponent={
+        signedIn && status === 'ready' ? (
+          <View style={styles.footer}>
+            <Button
+              label={items.length > 0 ? 'Watch another product' : 'Find a product to watch'}
+              iconName="add"
+              variant="secondary"
+              onPress={onFindProduct}
+            />
+            {stale ? (
+              <ListNotice icon="wifi-off">{"Couldn't refresh. Prices may be out of date."}</ListNotice>
+            ) : null}
+            <ListNotice>
+              Prices in CAD, compared with the day you added each product, at the same store chain. Check in store.
+            </ListNotice>
+          </View>
+        ) : undefined
+      }
+    />
+  );
+};
+
+const Separator = () => <View style={styles.separator} />;
+
+const styles = StyleSheet.create({
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: lists.gutter,
+  },
+  loading: {
+    marginTop: spacing['5xl'],
+  },
+  gap: {
+    gap: spacing.sm,
+  },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 48,
+    marginBottom: lists.cardGap,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.sageContainer,
+  },
+  bannerText: {
+    flex: 1,
+    fontSize: lists.type.body,
+    color: colors.primaryDark,
+  },
+  separator: {
+    height: lists.cardGap,
+  },
+  footer: {
+    gap: spacing.md,
+    marginTop: spacing.md,
+  },
+});

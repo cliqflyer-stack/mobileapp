@@ -6,50 +6,94 @@ import {
   TouchableOpacity,
   Alert,
   Platform,
+  ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { colors, radii, spacing } from '../theme';
+import { Button } from '../components/ui/Button';
+import { CalloutCard } from '../components/ui/CalloutCard';
 import { ScreenWrapper } from '../components/ui/ScreenWrapper';
-import { FloatingTabBar, TabKey } from '../components/ui/FloatingTabBar';
+import { useTabBarOptions } from '../components/ui/TabBarHost';
 import { InteractiveFlyerCanvas } from '../components/flyer/InteractiveFlyerCanvas';
-import { ProductBottomSheet } from '../components/flyer/ProductBottomSheet';
-import {
-  DEFAULT_STORE_FLYER,
-  DUMMY_PRODUCTS,
-  Product,
-  StoreFlyer,
-} from '../data/flyerData';
+import { COLLAPSED_VISIBLE_FRACTION, ProductBottomSheet } from '../components/flyer/ProductBottomSheet';
+import { favoriteFromFlyer, useFavoriteStores } from '../context/FavoriteStoresContext';
+import { useShoppingList } from '../context/ShoppingListContext';
+import { useWatchlist } from '../context/WatchlistContext';
+import { Product, StoreFlyer } from '../data/flyerData';
+import { priceToCents } from '../data/listData';
 import { getFlyerById } from '../services/api';
+
+/** How far the floating tab bar reaches into the flyer viewer. */
+const TAB_BAR_INSET = 80;
+/** ScreenWrapper's space under the viewer. */
+const BELOW_VIEWER = 16;
 
 interface StoreFlyerScreenProps {
   onBack: () => void;
-  onNavigateHome?: () => void;
+  /** Opens the shopping list. */
+  onOpenList: () => void;
+  /** Watching a price needs an account. The product is the one to come back to. */
+  onSignIn: (productId: string) => void;
   flyerId?: string;
+  /** Product to zoom to and open once the flyer has loaded, when it has a hotspot on this flyer. */
+  focusProductId?: string;
 }
 
 export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
   onBack,
-  onNavigateHome,
+  onOpenList,
+  onSignIn,
   flyerId,
+  focusProductId,
 }) => {
-  const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(null);
-  const [isStoreFavorite, setIsStoreFavorite] = useState(true);
-  const [activeTab, setActiveTab] = useState<TabKey>('explore');
-  const [flyer, setFlyer] = useState<StoreFlyer>(DEFAULT_STORE_FLYER);
-  const [productsMap, setProductsMap] = useState<Record<string, Product>>(DUMMY_PRODUCTS);
+  /** The hotspot whose details are open. The circles are the shopping list's. */
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const list = useShoppingList();
+  const watches = useWatchlist();
+  const [watchBusy, setWatchBusy] = useState(false);
+  const favoriteStores = useFavoriteStores();
+  /** What has arrived from the API, kept with the id it was asked for. */
+  const [loaded, setLoaded] = useState<{
+    id: string;
+    flyer: StoreFlyer;
+    products: Record<string, Product>;
+  } | null>(null);
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const { height: windowHeight } = useWindowDimensions();
+  const safeArea = useSafeAreaInsets();
 
   useEffect(() => {
+    if (!flyerId) return;
     let isMounted = true;
-    getFlyerById(flyerId || 'flyer_drug_mart').then(({ flyer: f, products: p }) => {
-      if (isMounted) {
-        setFlyer(f);
-        setProductsMap(p);
-      }
-    });
+    getFlyerById(flyerId)
+      .then(({ flyer: f, products }) => {
+        if (!isMounted) return;
+        setLoaded({ id: flyerId, flyer: f, products });
+        const focused = focusProductId ? f.hotspots.find((h) => h.productId === focusProductId) : undefined;
+        setActiveId(focused?.id ?? null);
+      })
+      .catch(() => {
+        if (isMounted) setFailedId(flyerId);
+      });
     return () => {
       isMounted = false;
     };
-  }, [flyerId]);
+  }, [flyerId, focusProductId, loadAttempt]);
+
+  const current = loaded && loaded.id === flyerId ? loaded : null;
+  const couldNotLoad = !flyerId || (failedId === flyerId && !current);
+
+  // The product sheet covers the bottom of the screen, so the tab bar makes way for it.
+  const activeProductId = current?.flyer.hotspots.find((h) => h.id === activeId)?.productId;
+  useTabBarOptions({ hidden: Boolean(activeProductId && current?.products[activeProductId]) });
+
+  const retry = () => {
+    setFailedId(null);
+    setLoadAttempt((attempt) => attempt + 1);
+  };
 
   const showToast = (title: string, message: string) => {
     if (Platform.OS === 'web') {
@@ -59,43 +103,122 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
     }
   };
 
-  const handleSelectHotspot = (hotspotId: string | null) => {
-    setSelectedHotspotId(hotspotId);
+  // Back to wherever the flyer was opened from: home or a search. The Explore tab goes home.
+  const backButton = (
+    <TouchableOpacity
+      onPress={onBack}
+      activeOpacity={0.7}
+      style={styles.backButton}
+      hitSlop={BACK_SLOP}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+    >
+      <Feather name="arrow-left" size={20} color={colors.primary} />
+      <Text style={styles.backLabel}>Back</Text>
+    </TouchableOpacity>
+  );
+
+  if (!current) {
+    return (
+      <View style={styles.outerContainer}>
+        <ScreenWrapper contentContainerStyle={styles.scrollContent} style={styles.screenWrapper}>
+          <View style={styles.topNavRow}>{backButton}</View>
+          {couldNotLoad ? (
+            <>
+              <CalloutCard
+                iconName="newspaper-outline"
+                title="This flyer isn't available"
+                subtitle="It may have ended, or the connection dropped."
+              />
+              {flyerId ? <Button label="Try again" variant="secondary" onPress={retry} /> : null}
+            </>
+          ) : (
+            <ActivityIndicator
+              size="large"
+              color={colors.primary}
+              style={styles.loading}
+              accessibilityLabel="Loading flyer"
+            />
+          )}
+        </ScreenWrapper>
+      </View>
+    );
+  }
+
+  const { flyer, products } = current;
+  const store = favoriteFromFlyer(flyer);
+  const isStoreFavorite = favoriteStores.has(flyer.merchantId);
+  const productFor = (productId: string): Product | null => products[productId] || null;
+
+  const activeHotspot = flyer.hotspots.find((h) => h.id === activeId);
+  const selectedProduct = activeHotspot ? productFor(activeHotspot.productId) : null;
+  const focusHotspotId = focusProductId
+    ? flyer.hotspots.find((h) => h.productId === focusProductId)?.id
+    : undefined;
+  const bottomInset = selectedProduct
+    ? Math.max(0, windowHeight * COLLAPSED_VISIBLE_FRACTION - safeArea.bottom - BELOW_VIEWER)
+    : TAB_BAR_INSET;
+
+  const addToList = (product: Product) =>
+    list.add({
+      productId: product.id,
+      flyerId: flyer.id,
+      merchantId: flyer.merchantId,
+      merchantName: flyer.storeName,
+      name: product.name,
+      brand: product.brand,
+      unit: product.unit ?? null,
+      imageUrl: (product.image as { uri?: string }).uri ?? '',
+      priceCents: priceToCents(product.offerPrice ?? product.regularPrice),
+      source: 'flyer',
+    });
+
+  /** A tap on a product or its ring: put it on the list and open its details, or take it off. */
+  const toggleHotspot = (id: string) => {
+    const product = productFor(flyer.hotspots.find((h) => h.id === id)?.productId ?? '');
+    if (!product) return;
+    if (list.has(product.id)) {
+      list.remove(product.id);
+      if (activeId === id) setActiveId(null);
+    } else if (addToList(product)) {
+      setActiveId(id);
+    }
   };
 
-  const selectedHotspot = flyer.hotspots.find((h) => h.id === selectedHotspotId);
-  const selectedProduct: Product | null = selectedHotspot
-    ? productsMap[selectedHotspot.productId] || DUMMY_PRODUCTS[selectedHotspot.productId] || null
-    : null;
+  const toggleWatch = async (product: Product) => {
+    if (!watches.signedIn) return onSignIn(product.id);
+    setWatchBusy(true);
+    const watched = watches.find(product.id);
+    await (watched ? watches.unwatch(watched.id) : watches.watch(product.id));
+    setWatchBusy(false);
+  };
+
+  const listCount = list.items.length;
 
   return (
     <View style={styles.outerContainer}>
       <ScreenWrapper
-        scrollable
-        contentContainerStyle={styles.scrollContent}
+        scrollable={false}
+        contentContainerStyle={styles.viewerContent}
         style={styles.screenWrapper}
       >
-        {/* Top Navigation Bar: Back to Home + Action Icons */}
+        {/* Top Navigation Bar: Back + Action Icons */}
         <View style={styles.topNavRow}>
-          {/* Back to Home Button */}
-          <TouchableOpacity
-            onPress={onNavigateHome || onBack}
-            activeOpacity={0.7}
-            style={styles.backButton}
-            accessibilityLabel="Back to Home"
-          >
-            <Feather name="arrow-left" size={20} color={colors.primary} />
-            <Text style={styles.backLabel}>Home</Text>
-          </TouchableOpacity>
+          {backButton}
 
-          {/* Right Action Icons (Heart, Search, Notes counter with badge, List) */}
+          {/* Right Action Icons (Heart, Search, List with count) */}
           <View style={styles.topActionsRow}>
             {/* Heart Favorite Store */}
             <TouchableOpacity
-              onPress={() => setIsStoreFavorite((prev) => !prev)}
+              onPress={() => store && favoriteStores.toggle(store)}
               activeOpacity={0.7}
               style={styles.iconButton}
-              accessibilityLabel="Favorite store"
+              hitSlop={ICON_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isStoreFavorite ? `Remove ${flyer.storeName} from favourites` : `Add ${flyer.storeName} to favourites`
+              }
+              accessibilityState={{ selected: isStoreFavorite }}
             >
               <Ionicons
                 name={isStoreFavorite ? 'heart' : 'heart-outline'}
@@ -114,29 +237,25 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
               <Feather name="search" size={20} color={colors.primaryDark} />
             </TouchableOpacity>
 
-            {/* Notes with badge count */}
+            {/* Shopping list with its item count */}
             <TouchableOpacity
-              onPress={() => showToast('Clippings', '1 active clipped deal')}
+              onPress={onOpenList}
               activeOpacity={0.7}
               style={styles.iconButton}
-              accessibilityLabel="Flyer notes"
+              hitSlop={ICON_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={`Shopping list, ${listCount} ${listCount === 1 ? 'item' : 'items'}`}
             >
               <View style={styles.notesIconWrapper}>
-                <Feather name="file-text" size={19} color={colors.primaryDark} />
-                <View style={styles.notesBadge}>
-                  <Text style={styles.notesBadgeText}>1</Text>
-                </View>
+                <Feather name="list" size={20} color={colors.primaryDark} />
+                {listCount > 0 ? (
+                  <View style={styles.notesBadge}>
+                    <Text style={styles.notesBadgeText} maxFontSizeMultiplier={1.2}>
+                      {listCount}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
-            </TouchableOpacity>
-
-            {/* List */}
-            <TouchableOpacity
-              onPress={() => showToast('List', 'View flyer index list')}
-              activeOpacity={0.7}
-              style={styles.iconButton}
-              accessibilityLabel="Flyer list"
-            >
-              <Feather name="list" size={20} color={colors.primaryDark} />
             </TouchableOpacity>
           </View>
         </View>
@@ -159,73 +278,45 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
               </View>
             </View>
             <Text style={styles.flyerDateText}>{flyer.flyerDate}</Text>
+            <Text style={styles.flyerDateText}>Prices in CAD and can change. Check in store.</Text>
           </View>
         </View>
 
-        {/* Interactive Flyer Canvas */}
+        {/* Interactive Flyer Canvas: fills the rest of the screen */}
         <View style={styles.canvasSection}>
           <InteractiveFlyerCanvas
+            key={flyer.id}
             flyerImage={flyer.flyerImage}
             aspectRatio={flyer.flyerAspectRatio}
             hotspots={flyer.hotspots}
-            selectedHotspotId={selectedHotspotId}
-            onSelectHotspot={handleSelectHotspot}
+            selectedHotspotIds={flyer.hotspots.filter((h) => list.has(h.productId)).map((h) => h.id)}
+            onToggleHotspot={toggleHotspot}
+            getHotspotLabel={(hotspot) => productFor(hotspot.productId)?.name}
+            focusHotspotId={focusHotspotId}
+            activeHotspotId={activeId}
+            bottomInset={bottomInset}
           />
         </View>
-
-        {/* Offer Information Card */}
-        <View style={styles.offerInfoCard}>
-          <Text style={styles.offerInfoTitle}>You're viewing reference offers</Text>
-          <Text style={styles.offerInfoBody}>
-            Oct 15–21 preview · All prices in CAD. These sample offers are transcribed from the supplied flyer, not live verified prices. Check with Longo's for current prices and availability.
-          </Text>
-        </View>
-
-        {/* Back to this week's flyers button */}
-        <TouchableOpacity
-          onPress={onBack}
-          activeOpacity={0.7}
-          style={styles.backToFlyersRow}
-          accessibilityLabel="Back to this week's flyers"
-        >
-          <Feather name="arrow-left" size={16} color={colors.primary} />
-          <Text style={styles.backToFlyersText}>Back to this week's flyers</Text>
-        </TouchableOpacity>
-
-        {/* Bottom Dock Spacer */}
-        <View style={styles.bottomSpacer} />
       </ScreenWrapper>
-
-      {/* Floating Bottom Tab Bar (hidden when product bottom sheet is active) */}
-      {!selectedProduct && (
-        <FloatingTabBar
-          activeTab={activeTab}
-          onTabPress={(tab) => {
-            setActiveTab(tab);
-            if (tab === 'explore') {
-              onBack();
-            } else {
-              showToast(tab.charAt(0).toUpperCase() + tab.slice(1), `${tab} section`);
-            }
-          }}
-        />
-      )}
 
       {/* Product Detail Bottom Sheet */}
       <ProductBottomSheet
         product={selectedProduct}
         legal={{ privacyPolicyUrl: flyer.privacyPolicyUrl, termsUrl: flyer.termsUrl }}
-        onClose={() => setSelectedHotspotId(null)}
-        onAddToList={(prod) => {
-          showToast('Added to list', `${prod.name} saved to shopping list`);
-        }}
-        onToggleFavorite={(prod) => {
-          showToast('Favourites', `${prod.name} updated in favourites`);
-        }}
+        onClose={() => setActiveId(null)}
+        inList={Boolean(selectedProduct && list.has(selectedProduct.id))}
+        onToggleList={(product) => (list.has(product.id) ? list.remove(product.id) : addToList(product))}
+        watched={Boolean(selectedProduct && watches.find(selectedProduct.id))}
+        watchBusy={watchBusy}
+        onToggleWatch={(product) => void toggleWatch(product)}
       />
     </View>
   );
 };
+
+// Grows the back button to 44pt.
+const BACK_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+const ICON_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
 
 const styles = StyleSheet.create({
   outerContainer: {
@@ -239,6 +330,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xs,
     paddingBottom: 40,
+  },
+  // The viewer fills the screen, so the content has no space of its own below it.
+  viewerContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: 0,
+  },
+  loading: {
+    marginTop: spacing['5xl'],
   },
   topNavRow: {
     flexDirection: 'row',
@@ -277,8 +377,9 @@ const styles = StyleSheet.create({
     top: -4,
     right: -6,
     backgroundColor: colors.brandRed,
-    width: 14,
+    minWidth: 14,
     height: 14,
+    paddingHorizontal: 3,
     borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
@@ -336,39 +437,6 @@ const styles = StyleSheet.create({
     color: colors.textMutedDark,
   },
   canvasSection: {
-    marginBottom: 18,
-  },
-  offerInfoCard: {
-    backgroundColor: colors.sageContainer,
-    borderRadius: 20,
-    padding: 16,
-    gap: 6,
-    marginBottom: 20,
-  },
-  offerInfoTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primaryDark,
-  },
-  offerInfoBody: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: colors.textMutedDark,
-  },
-  backToFlyersRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    marginBottom: 24,
-  },
-  backToFlyersText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  bottomSpacer: {
-    height: 80,
+    flex: 1,
   },
 });

@@ -57,17 +57,17 @@ export const AiHomeBackground: React.FC = () => {
         <Rect width={frame.width} height={frame.height} fill="url(#aiHomeGlow)" />
       </Svg>
 
-      <SvgXml
-        xml={backgroundShapes}
-        width={shapes.width * scale}
-        height={shapes.height * scale}
+      {/* Placed and faded by the View: react-native-svg applies a style's opacity twice. */}
+      <View
         style={{
           position: 'absolute',
           left: shapes.left * scale,
           top: (shapes.top / frame.height) * size.height,
           opacity: shapes.opacity,
         }}
-      />
+      >
+        <SvgXml xml={backgroundShapes} width={shapes.width * scale} height={shapes.height * scale} />
+      </View>
     </View>
   );
 };

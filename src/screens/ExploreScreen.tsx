@@ -3,71 +3,148 @@ import {
   View,
   Text,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   ScrollView,
   Platform,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { SvgXml } from 'react-native-svg';
 import { colors, radii, spacing } from '../theme';
 import {
   ScreenWrapper,
   FlyerCard,
   DealTicket,
-  FloatingTabBar,
-  TabKey,
   BrandLogo,
+  CalloutCard,
+  Button,
 } from '../components/ui';
-import { getFlyers, getDeals, DynamicDeal } from '../services/api';
-import { StoreFlyer, DEFAULT_STORE_FLYER } from '../data/flyerData';
+import { FlyerCarousel } from '../components/home/FlyerCarousel';
+import * as icons from '../components/home/homeIcons';
+import { useInterFonts } from '../hooks/useInterFonts';
+import { useReduceMotion } from '../hooks/useReduceMotion';
+import { favoriteFromFlyer, useFavoriteStores } from '../context/FavoriteStoresContext';
+import { getFlyers, getDeals, getCategories, Category, DynamicDeal } from '../services/api';
+import { StoreFlyer } from '../data/flyerData';
 
 interface ExploreScreenProps {
   onLocationPress?: () => void;
+  /** The chosen city, e.g. "Markham, ON". */
+  cityName?: string;
   onNotificationsPress?: () => void;
-  onSearchPress?: () => void;
+  /** Opens the search page. */
+  onSearchPress: () => void;
   onMapPress?: () => void;
-  onAiPress?: () => void;
-  onFlyerPress?: (storeName: string) => void;
+  /** Opens a flyer, zoomed in on a product when one is given. */
+  onFlyerPress?: (flyerId: string, productId?: string) => void;
   onDealPress?: (dealTitle: string) => void;
 }
 
-const CATEGORIES = [
-  'For you',
-  'Groceries',
-  'Latest',
-  'Fashion',
-  'Home',
-  'Beauty',
-];
+/** Page side margin (Figma 8:28080). */
+const GUTTER = spacing['2xl'];
+/** Most stores shown in the "This week's flyers" carousel. */
+const CAROUSEL_LIMIT = 5;
+/** Height range of a tall flyer card's picture. */
+const TALL_IMAGE = { min: 200, max: 418 };
+const HEADER_BUTTON_WIDTH = 38;
+/** How far the page scrolls before the search row is out of sight: its top margin and height. */
+const SEARCH_ROW_END = spacing.sm + 48;
+/** How long the header's search button takes to appear or leave. */
+const REVEAL_MS = 180;
 
 export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   onLocationPress,
+  cityName,
   onNotificationsPress,
   onSearchPress,
   onMapPress,
-  onAiPress,
   onFlyerPress,
   onDealPress,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState('For you');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<TabKey>('explore');
-  const [dynamicFlyers, setDynamicFlyers] = useState<StoreFlyer[]>([]);
-  const [dynamicDeals, setDynamicDeals] = useState<DynamicDeal[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState('for_you');
+  const [categories, setCategories] = useState<Category[]>([]);
+  /** Null until the first answer from the API or the cache. */
+  const [loadedFlyers, setLoadedFlyers] = useState<StoreFlyer[] | null>(null);
+  const [flyersFailed, setFlyersFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  /** Null until the deals feed has answered. */
+  const [dynamicDeals, setDynamicDeals] = useState<DynamicDeal[] | null>(null);
+  const favoriteStores = useFavoriteStores();
+  const [columnWidth, setColumnWidth] = useState(0);
+  const fonts = useInterFonts();
+  const reduceMotion = useReduceMotion();
 
+  // Scrolling fades the search row out. Once it is gone, the header offers search instead.
+  const scrollY = useSharedValue(0);
+  const reveal = useSharedValue(0);
+  const [searchHidden, setSearchHidden] = useState(false);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+  });
+  useAnimatedReaction(
+    () => scrollY.value >= SEARCH_ROW_END,
+    (hidden, previous) => {
+      if (hidden !== previous) scheduleOnRN(setSearchHidden, hidden);
+    },
+  );
+  useEffect(() => {
+    reveal.value = withTiming(searchHidden ? 1 : 0, { duration: reduceMotion ? 0 : REVEAL_MS });
+  }, [searchHidden, reduceMotion, reveal]);
+
+  const searchRowStyle = useAnimatedStyle(() => {
+    const gone = interpolate(scrollY.value, [0, SEARCH_ROW_END], [0, 1], Extrapolation.CLAMP);
+    return { opacity: 1 - gone, transform: [{ scale: 1 - 0.04 * gone }] };
+  });
+  const searchButtonStyle = useAnimatedStyle(() => ({
+    width: HEADER_BUTTON_WIDTH * reveal.value,
+    opacity: reveal.value,
+    transform: [{ scale: 0.6 + 0.4 * reveal.value }],
+  }));
+  const headerLineStyle = useAnimatedStyle(() => ({ opacity: reveal.value }));
+
+  // Each section loads on its own, so one failing request does not empty the others.
   useEffect(() => {
     let isMounted = true;
-    Promise.all([getFlyers(), getDeals()]).then(([flyers, deals]) => {
-      if (isMounted) {
-        setDynamicFlyers(flyers);
-        setDynamicDeals(deals);
-      }
-    });
+    const whenMounted = <T,>(set: (value: T) => void) => (value: T) => {
+      if (isMounted) set(value);
+    };
+    getFlyers(whenMounted(setLoadedFlyers))
+      .then(whenMounted(setLoadedFlyers))
+      .catch(() => isMounted && setFlyersFailed(true));
+    // Chips and deals are extras: without an answer their sections stay hidden.
+    getCategories(whenMounted(setCategories)).then(whenMounted(setCategories)).catch(() => {});
+    getDeals(whenMounted(setDynamicDeals)).then(whenMounted(setDynamicDeals)).catch(() => {});
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [loadAttempt]);
+
+  const dynamicFlyers = loadedFlyers ?? [];
+  const hasNoFlyers = loadedFlyers?.length === 0;
+  const deals = dynamicDeals ?? [];
+  const couldNotLoad = flyersFailed && loadedFlyers === null;
+  // The banner advertises the biggest price cut found on the current flyers.
+  const largeText = useWindowDimensions().fontScale > 1.3;
+  const bestOffer = dynamicFlyers.reduce<StoreFlyer | null>(
+    (best, flyer) =>
+      (flyer.discountPercent ?? 0) > (best?.discountPercent ?? 0) ? flyer : best,
+    null,
+  );
+
+  const retry = () => {
+    setFlyersFailed(false);
+    setLoadAttempt((attempt) => attempt + 1);
+  };
 
   const showToast = (title: string, message: string) => {
     if (Platform.OS === 'web') {
@@ -77,217 +154,307 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     }
   };
 
+  // The heart belongs to the store, so every flyer of it shows the same one.
+  const favorites = new Set(dynamicFlyers.filter((f) => favoriteStores.has(f.merchantId)).map((f) => f.id));
+  const toggleFavorite = (flyerId: string) => {
+    const flyer = dynamicFlyers.find((f) => f.id === flyerId);
+    const store = flyer && favoriteFromFlyer(flyer);
+    if (store) favoriteStores.toggle(store);
+  };
+
+  const openFlyer = (flyerId: string, productId?: string) => onFlyerPress?.(flyerId, productId);
+  const openMap = onMapPress || (() => showToast('Map', 'Opening neighbourhood map'));
+
   return (
     <View style={styles.outerContainer}>
       <ScreenWrapper
         scrollable
         contentContainerStyle={styles.scrollContent}
         style={styles.screenWrapper}
-      >
-        {/* Top Page Header */}
-        <View style={styles.headerContainer}>
-          {/* Brand Row */}
-          <View style={styles.brandRow}>
-            <BrandLogo height={28} />
-
-            {/* Location Selector */}
-            <TouchableOpacity
-              onPress={onLocationPress || (() => showToast('Location', 'Markham, ON selected'))}
-              activeOpacity={0.7}
-              style={styles.locationPill}
-              accessibilityLabel="Change location"
-            >
-              <Text style={styles.locationText}>MARKHAM, ON</Text>
-              <Feather name="chevron-down" size={14} color={colors.textMutedDark} />
-            </TouchableOpacity>
-
-            {/* Notifications Bell */}
-            <TouchableOpacity
-              onPress={onNotificationsPress || (() => showToast('Notifications', 'No new notifications'))}
-              activeOpacity={0.7}
-              style={styles.bellButton}
-              accessibilityLabel="Notifications"
-            >
-              <Feather name="bell" size={20} color={colors.primaryDark} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Heading */}
-          <View style={styles.titleSection}>
-            <Text style={styles.displayHeading}>Good finds,</Text>
-            <Text style={styles.displayHeading}>right around you.</Text>
-          </View>
-        </View>
-
-        {/* Discovery Tools (Search + Quick Actions) */}
-        <View style={styles.discoveryRow}>
-          <View style={styles.searchContainer}>
-            <Feather name="search" size={18} color={colors.textMutedDark} style={styles.searchIcon} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search deals & stores"
-              placeholderTextColor={colors.textMutedDark}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              returnKeyType="search"
-              onSubmitEditing={onSearchPress}
-            />
-          </View>
-
-          {/* Quick Action: Map */}
-          <TouchableOpacity
-            style={styles.mapQuickAction}
-            onPress={onMapPress || (() => showToast('Map', 'Opening neighbourhood map'))}
-            activeOpacity={0.7}
-            accessibilityLabel="View map"
-          >
-            <Feather name="map" size={18} color={colors.primaryDark} />
-            <Text style={styles.quickActionLabel}>Map</Text>
-          </TouchableOpacity>
-
-          {/* Quick Action: AI */}
-          <TouchableOpacity
-            style={styles.aiQuickAction}
-            onPress={onAiPress || (() => showToast('AI Assistant', 'Ask flip AI for shopping recommendations'))}
-            activeOpacity={0.7}
-            accessibilityLabel="Flip AI"
-          >
-            <Ionicons name="sparkles" size={18} color={colors.primaryDark} />
-            <Text style={styles.quickActionLabel}>AI</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Categories Horizontal Scroll */}
-        <View style={styles.categoriesSection}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.categoriesContent}
-          >
-            {CATEGORIES.map((cat) => {
-              const isSelected = cat === selectedCategory;
-              return (
-                <TouchableOpacity
-                  key={cat}
-                  onPress={() => setSelectedCategory(cat)}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.categoryBadge,
-                    isSelected ? styles.categoryBadgeActive : styles.categoryBadgeInactive,
-                  ]}
-                  accessibilityLabel={`Filter by ${cat}`}
-                >
-                  <Text
-                    style={[
-                      styles.categoryBadgeText,
-                      isSelected
-                        ? styles.categoryBadgeTextActive
-                        : styles.categoryBadgeTextInactive,
-                    ]}
-                  >
-                    {cat}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* Savings Banner */}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => showToast('Special Offer', '35% off weekly highlights')}
-          style={styles.savingsBanner}
-        >
-          <Text style={styles.bannerPercentText}>35%</Text>
-          <View style={styles.bannerCopy}>
-            <Text style={styles.bannerHeadline}>Little prices. Big plans.</Text>
-            <Text style={styles.bannerSubhead}>
-              Up to 35% off demo picks this week →
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        {/* Section: This week's flyers */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>This week's flyers</Text>
-          <TouchableOpacity
-            onPress={() => showToast('Flyers', `Browsing all ${dynamicFlyers.length} flyers`)}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.sectionLink}>See all</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Dynamic Flyer Cards from Neon DB */}
-        {dynamicFlyers.map((flyer) => (
-          <FlyerCard
-            key={flyer.id}
-            storeName={flyer.storeName}
-            storeInitial={flyer.storeLogoInitial}
-            storeLogoBg={flyer.storeLogoBg}
-            storeLogoColor={flyer.storeLogoColor}
-            badgeText={flyer.badgeText}
-            badgeVariant={flyer.badgeVariant === 'dark' ? 'dark' : 'lime'}
-            flyerSubtitle={flyer.flyerDate}
-            imageSource={flyer.flyerImage}
-            imageHeight={260}
-            onPress={() => onFlyerPress?.(flyer.id)}
-          />
-        ))}
-
-        {/* Section: Deals near you */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Deals near you</Text>
-          <TouchableOpacity
-            onPress={() => showToast('Map', 'Viewing deals on map')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.sectionLink}>View map</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Dynamic Deals from Neon DB */}
-        {dynamicDeals.map((deal) => (
-          <DealTicket
-            key={deal.id}
-            productImage={
-              deal.imageUrl ? { uri: deal.imageUrl } : require('../../assets/images/explore/pepsi.png')
-            }
-            storeDistance={deal.storeDistance}
-            title={deal.title}
-            details={deal.details}
-            price={deal.priceText}
-            onPress={() => onDealPress?.(deal.title)}
-            onAdd={() => showToast('Added', `${deal.title} added to shopping list`)}
-          />
-        ))}
-
-        {/* Demo Disclosure */}
-        <View style={styles.demoDisclosure}>
-          <Feather name="info" size={13} color={colors.textMutedDark} />
-          <Text style={styles.demoDisclosureText}>
-            Demo offers · CAD · Not live prices
-          </Text>
-        </View>
-
-        {/* Bottom space padding so scroll content clears the floating tab bar */}
-        <View style={styles.bottomDockSpacer} />
-      </ScreenWrapper>
-
-      {/* Floating Bottom Tab Bar */}
-      <FloatingTabBar
-        activeTab={activeTab}
-        onTabPress={(tab) => {
-          setActiveTab(tab);
-          if (tab !== 'explore') {
-            showToast(tab.charAt(0).toUpperCase() + tab.slice(1), `${tab} section`);
-          }
+        scrollProps={{
+          ScrollComponent: Animated.ScrollView,
+          onScroll,
+          scrollEventThrottle: 16,
         }}
-      />
+        header={
+          <View style={styles.header}>
+            {/* Brand Row */}
+            <View style={styles.brandRow}>
+              <BrandLogo height={32} />
+
+              <View style={styles.headerActions}>
+                <TouchableOpacity
+                  onPress={onLocationPress || (() => showToast('Location', `${cityName ?? 'No city'} selected`))}
+                  activeOpacity={0.7}
+                  style={styles.locationPill}
+                  hitSlop={LOCATION_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel={cityName ? `Change location, currently ${cityName}` : 'Choose your location'}
+                >
+                  <Text style={[styles.locationText, fonts.semiBold]} numberOfLines={1}>
+                    {(cityName ?? 'Choose location').toUpperCase()}
+                  </Text>
+                  <SvgXml xml={icons.chevronDown} />
+                </TouchableOpacity>
+
+                {/* Only when the search field has scrolled out of sight */}
+                <Animated.View
+                  style={[styles.headerSearch, searchButtonStyle]}
+                  pointerEvents={searchHidden ? 'auto' : 'none'}
+                  accessibilityElementsHidden={!searchHidden}
+                  importantForAccessibility={searchHidden ? 'auto' : 'no-hide-descendants'}
+                  aria-hidden={!searchHidden}
+                >
+                  <TouchableOpacity
+                    onPress={onSearchPress}
+                    disabled={!searchHidden}
+                    activeOpacity={0.7}
+                    style={styles.headerButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Search"
+                  >
+                    <SvgXml xml={icons.headerSearch} />
+                  </TouchableOpacity>
+                </Animated.View>
+
+                <TouchableOpacity
+                  onPress={onNotificationsPress || (() => showToast('Notifications', 'No new notifications'))}
+                  activeOpacity={0.7}
+                  style={styles.headerButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Notifications"
+                >
+                  <SvgXml xml={icons.bell} />
+                </TouchableOpacity>
+              </View>
+            </View>
+            <Animated.View style={[styles.headerLine, headerLineStyle]} />
+          </View>
+        }
+      >
+        <View onLayout={(e) => setColumnWidth(e.nativeEvent.layout.width)}>
+          {/* Search + Map */}
+          <Animated.View style={[styles.discoveryRow, searchRowStyle]}>
+            <TouchableOpacity
+              onPress={onSearchPress}
+              activeOpacity={0.8}
+              style={styles.searchContainer}
+              accessibilityRole="search"
+              accessibilityLabel="Search stores, flyers and products"
+            >
+              <SvgXml xml={icons.fieldSearch} />
+              <Text style={[styles.searchPlaceholder, fonts.regular]} numberOfLines={1}>
+                Search stores, flyers &amp; products
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.mapQuickAction}
+              onPress={openMap}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="View map"
+            >
+              <SvgXml xml={icons.map} />
+              <Text style={[styles.quickActionLabel, fonts.bold]}>Map</Text>
+            </TouchableOpacity>
+          </Animated.View>
+
+          {/* Categories Horizontal Scroll */}
+          {categories.length > 0 && (
+          <View style={styles.categoriesSection}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.categoriesContent}
+            >
+              {categories.map((cat) => {
+                const isSelected = cat.id === selectedCategory;
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
+                    onPress={() => setSelectedCategory(cat.id)}
+                    activeOpacity={0.8}
+                    style={[
+                      styles.categoryBadge,
+                      isSelected ? styles.categoryBadgeActive : styles.categoryBadgeInactive,
+                    ]}
+                    hitSlop={CHIP_SLOP}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    accessibilityLabel={`Filter by ${cat.name}`}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryBadgeText,
+                        fonts.semiBold,
+                        isSelected
+                          ? styles.categoryBadgeTextActive
+                          : styles.categoryBadgeTextInactive,
+                      ]}
+                    >
+                      {cat.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+          )}
+
+          {/* Savings Banner: only when a current flyer really shows a price cut */}
+          {bestOffer && (
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={() => openFlyer(bestOffer.id)}
+              style={[styles.savingsBanner, largeText && styles.savingsBannerStacked]}
+              accessibilityRole="button"
+              accessibilityLabel={`Up to ${bestOffer.discountPercent}% off at ${bestOffer.storeName}. Open flyer`}
+            >
+              {/* Decorative: the button's label carries the offer, so the number need not grow far. */}
+              <Text style={[styles.bannerPercentText, fonts.extraBold]} maxFontSizeMultiplier={1.3}>
+                {bestOffer.discountPercent}%
+              </Text>
+              <View style={[styles.bannerCopy, largeText && styles.bannerCopyStacked]}>
+                <Text style={[styles.bannerHeadline, fonts.regular]}>Little prices. Big plans.</Text>
+                <Text style={[styles.bannerSubhead, fonts.regular]}>
+                  Up to {bestOffer.discountPercent}% off at {bestOffer.storeName} this week →
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
+
+          {/* This week's flyers: the first stores, swiped sideways */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
+              This week&apos;s flyers
+            </Text>
+            {dynamicFlyers.length > 0 && (
+              <TouchableOpacity
+                onPress={() => showToast('Flyers', `Browsing all ${dynamicFlyers.length} flyers`)}
+                activeOpacity={0.7}
+                hitSlop={LINK_SLOP}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.sectionLink, fonts.semiBold]}>See all</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {couldNotLoad ? (
+            <>
+              <CalloutCard
+                iconName="cloud-offline-outline"
+                title="Couldn't load flyers"
+                subtitle="Check your connection and try again."
+              />
+              <Button label="Try again" variant="secondary" onPress={retry} />
+            </>
+          ) : hasNoFlyers ? (
+            <CalloutCard
+              iconName="newspaper-outline"
+              title="No flyers this week"
+              subtitle="New flyers show up here as stores publish them."
+            />
+          ) : (
+            <FlyerCarousel
+              flyers={dynamicFlyers.slice(0, CAROUSEL_LIMIT)}
+              gutter={GUTTER}
+              favorites={favorites}
+              onToggleFavorite={toggleFavorite}
+              onFlyerPress={openFlyer}
+            />
+          )}
+
+          {/* Every store after the first, as a tall card with its deals */}
+          <View style={styles.tallCards}>
+            {dynamicFlyers.slice(1).map((flyer) => (
+              <FlyerCard
+                key={flyer.id}
+                storeName={flyer.storeName}
+                storeInitial={flyer.storeLogoInitial}
+                storeLogoBg={flyer.storeLogoBg}
+                storeLogoColor={flyer.storeLogoColor}
+                badgeText={flyer.badgeText}
+                badgeVariant={flyer.badgeVariant === 'dark' ? 'dark' : 'lime'}
+                flyerSubtitle={flyer.flyerDate}
+                imageSource={flyer.flyerImage}
+                imageHeight={Math.round(
+                  Math.min(TALL_IMAGE.max, Math.max(TALL_IMAGE.min, columnWidth * flyer.flyerAspectRatio)),
+                )}
+                deals={flyer.deals}
+                isFavorite={favorites.has(flyer.id)}
+                onToggleFavorite={() => toggleFavorite(flyer.id)}
+                onPress={() => openFlyer(flyer.id)}
+              />
+            ))}
+          </View>
+
+          {/* Section: Deals near you */}
+          {/* An empty feed keeps the heading, so the map stays one tap away. */}
+          {dynamicDeals !== null && (deals.length > 0 || dynamicFlyers.length > 0) && (
+            <>
+              <View style={[styles.sectionHeaderRow, styles.dealsHeading]}>
+                <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
+                  Deals near you
+                </Text>
+                <TouchableOpacity
+                  onPress={openMap}
+                  activeOpacity={0.7}
+                  hitSlop={LINK_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel="View map"
+                >
+                  <Text style={[styles.sectionLink, fonts.semiBold]}>View map</Text>
+                </TouchableOpacity>
+              </View>
+
+              {deals.length === 0 && (
+                <CalloutCard
+                  iconName="pricetag-outline"
+                  title="No deals right now"
+                  subtitle="Browse the stores around you on the map."
+                  style={styles.noDeals}
+                />
+              )}
+
+              {deals.map((deal) => (
+                <DealTicket
+                  key={deal.id}
+                  productImage={deal.imageUrl ? { uri: deal.imageUrl } : undefined}
+                  storeName={deal.storeName}
+                  title={deal.title}
+                  details={deal.details}
+                  price={deal.priceText}
+                  onPress={() => onDealPress?.(deal.title)}
+                  onAdd={() => showToast('Added', `${deal.title} added to shopping list`)}
+                />
+              ))}
+            </>
+          )}
+
+          {(dynamicFlyers.length > 0 || deals.length > 0) && (
+            <View style={styles.priceNote}>
+              <SvgXml xml={icons.info} />
+              <Text style={[styles.priceNoteText, fonts.regular]}>
+                Prices in CAD and can change. Check in store before you buy.
+              </Text>
+            </View>
+          )}
+
+          {/* Bottom space padding so scroll content clears the floating tab bar */}
+          <View style={styles.bottomDockSpacer} />
+        </View>
+      </ScreenWrapper>
     </View>
   );
 };
+
+// Grow small targets to 44pt.
+const CHIP_SLOP = { top: 10, bottom: 10, left: 4, right: 4 };
+const LINK_SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
+const LOCATION_SLOP = { top: 14, bottom: 14, left: 8, right: 4 };
 
 const styles = StyleSheet.create({
   outerContainer: {
@@ -298,113 +465,102 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
+    paddingHorizontal: GUTTER,
     paddingBottom: 40,
   },
-  headerContainer: {
-    marginBottom: spacing.md,
+  header: {
+    paddingHorizontal: GUTTER,
+  },
+  headerLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderLight,
+  },
+  headerSearch: {
+    overflow: 'hidden',
+    alignItems: 'center',
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
+    gap: spacing.md,
+    height: 60,
   },
-  brandLogo: {
-    fontSize: 30,
-    fontWeight: '900',
-    color: colors.primary,
-    letterSpacing: -0.5,
+  headerActions: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    // The bell's 20pt glyph, not its 38pt target, ends on the page margin.
+    marginRight: -9,
   },
   locationPill: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    marginRight: spacing.sm,
   },
   locationText: {
+    flexShrink: 1,
     fontSize: 11,
-    fontWeight: '700',
     color: colors.textMutedDark,
-    letterSpacing: 0.5,
   },
-  bellButton: {
-    width: 36,
-    height: 36,
+  // Glyph centres 38pt apart.
+  headerButton: {
+    width: HEADER_BUTTON_WIDTH,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  titleSection: {
-    marginTop: 12,
-    marginBottom: 6,
-  },
-  displayHeading: {
-    fontSize: 30,
-    fontWeight: '800',
-    lineHeight: 34,
-    color: colors.primaryDark,
-    letterSpacing: -0.3,
-  },
   discoveryRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 14,
+    gap: spacing.sm,
+    marginTop: spacing.sm,
   },
   searchContainer: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
     backgroundColor: colors.surfaceWhite,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#DDE3DA',
+    borderColor: colors.borderButton,
     height: 48,
     paddingHorizontal: 14,
   },
-  searchIcon: {
-    marginRight: 10,
-  },
-  searchInput: {
+  searchPlaceholder: {
     flex: 1,
     fontSize: 14,
-    color: colors.primaryDark,
-    height: '100%',
-    padding: 0,
+    color: colors.textMutedDark,
   },
   mapQuickAction: {
     width: 52,
     height: 48,
     borderRadius: 14,
-    backgroundColor: 'rgba(232, 239, 230, 0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  aiQuickAction: {
-    width: 52,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: 'rgba(216, 243, 106, 0.45)',
+    backgroundColor: colors.mapActionBg,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
   },
   quickActionLabel: {
     fontSize: 10,
-    fontWeight: '700',
     color: colors.primaryDark,
   },
   categoriesSection: {
-    marginBottom: 16,
-    marginHorizontal: -spacing.lg,
+    marginTop: 18,
+    marginHorizontal: -GUTTER,
   },
   categoriesContent: {
-    paddingHorizontal: spacing.lg,
-    gap: 8,
+    paddingHorizontal: GUTTER,
+    gap: spacing.sm,
   },
   categoryBadge: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radii.full,
   },
@@ -416,7 +572,6 @@ const styles = StyleSheet.create({
   },
   categoryBadgeText: {
     fontSize: 11,
-    fontWeight: '600',
   },
   categoryBadgeTextActive: {
     color: colors.surfaceWhite,
@@ -426,27 +581,34 @@ const styles = StyleSheet.create({
   },
   savingsBanner: {
     backgroundColor: colors.accentLime,
-    borderRadius: 20,
-    padding: 16,
-    height: 100,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
+    minHeight: 100,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 20,
+    gap: spacing.md,
+    marginTop: 18,
   },
   bannerPercentText: {
     fontSize: 52,
-    fontWeight: '900',
     color: colors.primaryDark,
-    letterSpacing: -1,
+  },
+  // With large text the copy goes under the number instead of being squeezed beside it.
+  savingsBannerStacked: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+  },
+  // Sized by its text: a flex basis of 0 can collapse it inside a column of automatic height.
+  bannerCopyStacked: {
+    flex: 0,
+    alignSelf: 'stretch',
   },
   bannerCopy: {
     flex: 1,
-    gap: 4,
+    gap: spacing.xs,
   },
   bannerHeadline: {
     fontSize: 16,
-    fontWeight: '700',
     color: colors.primaryDark,
   },
   bannerSubhead: {
@@ -457,28 +619,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
-    marginTop: 6,
+    marginTop: 18,
+    marginBottom: 18,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: '700',
     color: colors.primaryDark,
   },
   sectionLink: {
     fontSize: 12,
-    fontWeight: '600',
     color: colors.primary,
   },
-  demoDisclosure: {
+  tallCards: {
+    marginTop: 30,
+  },
+  dealsHeading: {
+    marginTop: 0,
+  },
+  noDeals: {
+    marginBottom: spacing.lg,
+  },
+  priceNote: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 10,
-    marginBottom: 24,
-    paddingHorizontal: 4,
+    gap: spacing.sm,
+    marginBottom: spacing['2xl'],
   },
-  demoDisclosureText: {
+  priceNoteText: {
+    flex: 1,
     fontSize: 10,
     color: colors.textMutedDark,
   },

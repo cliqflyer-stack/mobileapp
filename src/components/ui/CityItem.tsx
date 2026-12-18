@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { colors, radii } from '../../theme';
+import { colors } from '../../theme';
 
 export interface CityData {
   id: string;

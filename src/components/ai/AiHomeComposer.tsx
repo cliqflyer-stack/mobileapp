@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
 import {
-  Image,
-  KeyboardAvoidingView,
+  LayoutRectangle,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,9 +17,11 @@ import { useFonts } from 'expo-font';
 // Per-weight imports keep the other Inter faces out of the app bundle.
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
-import { aiHome, colors, fontFamilies } from '../../theme';
+import { aiHome, colors, fontFamilies, radii } from '../../theme';
 import { AiHomeBackground } from './AiHomeBackground';
-import * as icons from './aiHomeSvgs';
+import { mic } from './aiHomeSvgs';
+import { AiSendButton } from './AiSendButton';
+import { KeyboardSafeView } from '../ui/KeyboardSafeView';
 
 const SUGGESTION_ROWS = [
   [
@@ -38,22 +40,29 @@ interface AiHomeComposerProps {
   onChangeQuery: (query: string) => void;
   /** Called with a non-empty, trimmed query. */
   onSubmit: (query: string) => void;
-  onBack: () => void;
+  /** Starts dictating into the search box, or stops. */
   onVoiceSearch: () => void;
+  isListening: boolean;
+  /**
+   * The wordmark is drawn by the parent so it can move it to the results header. This reports the
+   * free area above the composer, in screen coordinates, that the wordmark is centred in.
+   */
+  onWordmarkAreaLayout: (layout: LayoutRectangle) => void;
 }
 
-// AI Home (Figma 67:1435)
+// AI Home (Figma 509:10)
 export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
   query,
   onChangeQuery,
   onSubmit,
-  onBack,
   onVoiceSearch,
+  isListening,
+  onWordmarkAreaLayout,
 }) => {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(true);
   // The system font shows until Inter is ready, or if it fails to load.
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium });
   const regularFont = fontsLoaded ? styles.interRegular : null;
@@ -68,40 +77,38 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
     }
   };
 
-  const handleAddItem = () => {
-    const trimmed = query.trim().replace(/,$/, '');
-    if (trimmed) {
-      onChangeQuery(`${trimmed}, `);
-    }
-    inputRef.current?.focus();
-  };
-
-  const paddingTop = Math.max(insets.top, aiHome.statusBarHeight) + aiHome.backTopGap;
-  const paddingBottom =
-    Math.max(insets.bottom, aiHome.homeIndicatorHeight) + aiHome.bottomGap;
+  const paddingBottom = Math.max(insets.bottom, aiHome.homeIndicatorHeight) + aiHome.bottomGap;
 
   return (
     <View style={styles.screen}>
       <StatusBar style="dark" />
       <AiHomeBackground />
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.wordmarkArea}>
-          <Image
-            source={require('../../../assets/images/ai/home/wordmark.png')}
-            style={styles.wordmark}
-            resizeMode="contain"
-            accessibilityRole="image"
-            accessibilityLabel="the Swippe"
+      <KeyboardSafeView>
+        {/* Scrolls only when a short screen cannot fit everything above the keyboard. */}
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
+          onLayout={() => {
+            // The search box is at the bottom: keep it in view when the keyboard takes its room.
+            if (inputRef.current?.isFocused()) scrollRef.current?.scrollToEnd({ animated: false });
+          }}
+        >
+          <View
+            style={styles.wordmarkArea}
+            onLayout={(event) => onWordmarkAreaLayout(event.nativeEvent.layout)}
           />
-        </View>
 
-        <View style={[styles.bottomBlock, { paddingBottom }]}>
-          <View style={styles.composer}>
-            <View style={[styles.inputBox, isInputFocused && styles.inputBoxFocused]}>
+          <View style={{ paddingBottom }}>
+            {/* Tapping anywhere on the card starts typing. */}
+            <Pressable
+              accessible={false}
+              style={[styles.composer, isInputFocused && styles.composerFocused]}
+              onPress={() => inputRef.current?.focus()}
+            >
               <TextInput
                 ref={inputRef}
                 style={[styles.input, regularFont]}
@@ -110,120 +117,78 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
                 onSubmitEditing={submitTypedQuery}
                 onFocus={() => setIsInputFocused(true)}
                 onBlur={() => setIsInputFocused(false)}
-                placeholder="Search Pepsi, Coke or anything"
+                placeholder={isListening ? 'Listening…' : 'Search Pepsi, Coke or anything'}
                 placeholderTextColor={colors.aiInkMuted}
                 returnKeyType="search"
+                maxLength={aiHome.maxQueryLength}
                 accessibilityLabel="Search Pepsi, Coke or anything"
               />
-              <TouchableOpacity
-                style={styles.searchButton}
-                activeOpacity={0.7}
-                onPress={submitTypedQuery}
-                accessibilityRole="button"
-                accessibilityLabel="Search"
-              >
-                <SvgXml xml={icons.searchSparkle} style={styles.searchIcon} />
-              </TouchableOpacity>
-            </View>
 
-            <View style={styles.toolbar}>
-              <TouchableOpacity
-                style={styles.quickSuggestion}
-                activeOpacity={0.7}
-                onPress={() => setShowSuggestions((visible) => !visible)}
-                accessibilityRole="button"
-                accessibilityLabel="Quick Suggestion"
-                accessibilityState={{ expanded: showSuggestions }}
-              >
-                <SvgXml xml={icons.quickSuggestion} style={styles.quickIcon} />
-                <Text style={[styles.quickLabel, mediumFont]} numberOfLines={1}>
-                  Quick Suggestion
-                </Text>
-                <SvgXml xml={icons.chevronDown} style={styles.dropdownIcon} />
-              </TouchableOpacity>
+              <View style={styles.actions}>
+                <TouchableOpacity
+                  style={styles.actionButton}
+                  activeOpacity={0.7}
+                  onPress={onVoiceSearch}
+                  accessibilityRole="button"
+                  accessibilityLabel={isListening ? 'Stop voice input' : 'Voice input'}
+                  accessibilityState={{ selected: isListening }}
+                >
+                  {isListening && <View style={styles.micListening} />}
+                  {/* The View keeps the icon above the highlight on web, where absolute views paint last. */}
+                  <View>
+                    <SvgXml xml={mic} width={composer.mic.width} height={composer.mic.height} />
+                  </View>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.addButton}
-                activeOpacity={0.7}
-                onPress={handleAddItem}
-                accessibilityRole="button"
-                accessibilityLabel="Add shopping item"
-              >
-                <SvgXml xml={icons.plus} style={styles.addIcon} />
-              </TouchableOpacity>
+                <AiSendButton onPress={submitTypedQuery} />
+              </View>
+            </Pressable>
 
-              <TouchableOpacity
-                style={styles.micButton}
-                activeOpacity={0.7}
-                onPress={onVoiceSearch}
-                accessibilityRole="button"
-                accessibilityLabel="Voice search"
-              >
-                <SvgXml xml={icons.mic} style={styles.micIcon} />
-              </TouchableOpacity>
-            </View>
+            {/* Edge to edge: only the first chip is set in, level with the card above. */}
+            <ScrollView
+              horizontal
+              style={styles.suggestions}
+              contentContainerStyle={styles.suggestionsContent}
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.chipRows}>
+                {SUGGESTION_ROWS.map((row, rowIndex) => (
+                  <View key={rowIndex} style={styles.chipRow}>
+                    {row.map((chip) => (
+                      <TouchableOpacity
+                        key={chip.label}
+                        style={styles.chipTarget}
+                        activeOpacity={0.7}
+                        onPress={() => onSubmit(chip.label)}
+                        accessibilityRole="button"
+                        accessibilityLabel={chip.label}
+                      >
+                        <View style={[styles.chip, { minWidth: chip.width }]}>
+                          <Text style={[styles.chipLabel, mediumFont]}>{chip.label}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
           </View>
-
-          <View style={styles.suggestions}>
-            {showSuggestions && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-              >
-                <View style={styles.chipRows}>
-                  {SUGGESTION_ROWS.map((row, rowIndex) => (
-                    <View key={rowIndex} style={styles.chipRow}>
-                      {row.map((chip) => (
-                        <TouchableOpacity
-                          key={chip.label}
-                          style={styles.chipTarget}
-                          activeOpacity={0.7}
-                          onPress={() => onSubmit(chip.label)}
-                          accessibilityRole="button"
-                          accessibilityLabel={chip.label}
-                        >
-                          <View style={[styles.chip, { minWidth: chip.width }]}>
-                            <Text style={[styles.chipLabel, mediumFont]}>{chip.label}</Text>
-                          </View>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  ))}
-                </View>
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-
-      {/* Rendered last so it stays above the flexible content */}
-      <TouchableOpacity
-        style={[styles.backButton, { top: paddingTop }]}
-        activeOpacity={0.7}
-        onPress={onBack}
-        accessibilityRole="button"
-        accessibilityLabel="Back to shopping"
-      >
-        <SvgXml xml={icons.chevronLeft} style={styles.backIcon} />
-      </TouchableOpacity>
+        </ScrollView>
+      </KeyboardSafeView>
     </View>
   );
 };
 
-const { composer, chips, text, touchTarget, wordmark, gutter } = aiHome;
+const { composer, chips, text, touchTarget, gutter } = aiHome;
 // Vertical padding that grows a 40pt chip into a 44pt touch target.
 const chipSlop = (touchTarget - chips.height) / 2;
 
-// Icon offsets reproduce each glyph's position inside its Figma icon frame.
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.aiSkyBottom,
     overflow: 'hidden',
-  },
-  flex: {
-    flex: 1,
   },
   interRegular: {
     fontFamily: fontFamilies.interRegular,
@@ -234,124 +199,59 @@ const styles = StyleSheet.create({
   systemMedium: {
     fontWeight: '500',
   },
-  backButton: {
-    position: 'absolute',
-    left: gutter,
-    width: touchTarget,
-    height: touchTarget,
-    borderRadius: aiHome.backRadius,
-    backgroundColor: colors.aiBackButton,
-  },
-  backIcon: {
-    position: 'absolute',
-    ...aiHome.iconOffsets.backIcon,
+  scrollContent: {
+    flexGrow: 1,
   },
   wordmarkArea: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  wordmark: {
-    width: wordmark.width,
-    height: wordmark.height,
-    maxHeight: '100%',
-    transform: [{ translateX: wordmark.offsetX }, { translateY: wordmark.offsetY }],
-  },
-  bottomBlock: {
-    paddingHorizontal: gutter,
   },
   composer: {
-    backgroundColor: colors.aiComposer,
-    borderRadius: composer.radius,
-    padding: composer.inset,
-  },
-  inputBox: {
-    minHeight: composer.inputHeight,
-    justifyContent: 'center',
+    height: composer.height,
+    marginHorizontal: gutter,
     backgroundColor: colors.surfaceWhite,
+    borderRadius: composer.radius,
     borderWidth: 1,
-    borderColor: colors.aiInputBorder,
-    borderRadius: composer.inputRadius,
-    overflow: 'hidden',
+    borderColor: colors.surfaceWhite,
   },
-  inputBoxFocused: {
+  composerFocused: {
     borderColor: colors.aiInk,
   },
   input: {
-    alignSelf: 'stretch',
-    minHeight: composer.inputHeight - 2,
-    paddingLeft: composer.textLeft,
-    paddingRight: composer.textRight,
+    height: composer.inputHeight,
+    marginTop: composer.inputTop,
+    paddingHorizontal: composer.textInset,
     paddingVertical: 0,
     fontSize: text.size,
     color: colors.aiInk,
-    // The focused state is drawn on the surrounding box instead.
-    ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
+    // The focused state is drawn on the surrounding card instead. Width alone does not remove the
+    // browser's focus ring: its "auto" style ignores it.
+    ...(Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : null),
   },
-  searchButton: {
+  actions: {
     position: 'absolute',
-    left: 4,
-    top: 8,
+    right: composer.actionsRight,
+    bottom: composer.actionsBottom,
+    flexDirection: 'row',
+    gap: composer.actionsGap,
+  },
+  actionButton: {
     width: touchTarget,
     height: touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  searchIcon: {
-    position: 'absolute',
-    ...aiHome.iconOffsets.searchIcon,
-  },
-  toolbar: {
-    height: composer.toolbarHeight,
-  },
-  quickSuggestion: {
-    position: 'absolute',
-    left: 4,
-    top: 2,
-    width: 232,
-    height: touchTarget,
-  },
-  quickIcon: {
-    position: 'absolute',
-    ...aiHome.iconOffsets.quickIcon,
-  },
-  quickLabel: {
-    position: 'absolute',
-    left: 45,
-    top: 14,
-    width: 166,
-    fontSize: text.size,
-    lineHeight: text.lineHeight,
-    color: colors.aiInk,
-  },
-  dropdownIcon: {
-    position: 'absolute',
-    ...aiHome.iconOffsets.dropdownIcon,
-  },
-  addButton: {
-    position: 'absolute',
-    right: 49,
-    top: 2,
-    width: touchTarget,
-    height: touchTarget,
-  },
-  addIcon: {
-    position: 'absolute',
-    ...aiHome.iconOffsets.addIcon,
-  },
-  micButton: {
-    position: 'absolute',
-    right: 3,
-    top: 2,
-    width: touchTarget,
-    height: touchTarget,
-  },
-  micIcon: {
-    position: 'absolute',
-    ...aiHome.iconOffsets.micIcon,
+  micListening: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: radii.full,
+    backgroundColor: colors.accentLime,
   },
   suggestions: {
+    flexGrow: 0,
     marginTop: chips.marginTop - chipSlop,
     marginBottom: -chipSlop,
-    minHeight: chips.height * 2 + chips.rowGap + chipSlop * 2,
+  },
+  suggestionsContent: {
+    paddingLeft: gutter,
   },
   chipRows: {
     gap: chips.rowGap - chipSlop * 2,

@@ -1,11 +1,7 @@
 import { ENV } from '../config/env';
-import {
-  DEFAULT_STORE_FLYER,
-  DUMMY_PRODUCTS,
-  StoreFlyer,
-  Product,
-  Hotspot,
-} from '../data/flyerData';
+import { Image } from 'expo-image';
+import { cachedJson } from './cache';
+import { StoreFlyer, Product, Hotspot, FlyerProduct } from '../data/flyerData';
 
 export interface DynamicDeal {
   id: string;
@@ -15,7 +11,12 @@ export interface DynamicDeal {
   discountPercent?: number;
   badgeText?: string;
   imageUrl: string;
-  storeDistance: string;
+  storeName: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
 }
 
 /**
@@ -31,178 +32,243 @@ export function resolveMediaUri(url: string | undefined): string {
   return `${cleanBase}${cleanPath}`;
 }
 
-/**
- * Fetch all active store flyers from the backend API.
- * Gracefully falls back to local starter data if the API is unreachable.
- */
-export async function getFlyers(): Promise<StoreFlyer[]> {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
-
-    const res = await fetch(`${ENV.API_BASE_URL}/api/v1/flyers`, {
-      signal: controller.signal,
+/** Warm the disk cache for the first few flyer images so Explore/flyer screens open instantly. */
+function prefetchFlyerImages(flyers: StoreFlyer[], limit = 6): void {
+  const uris = flyers
+    .slice(0, limit)
+    .map((f) => (f.flyerImage as { uri?: string } | undefined)?.uri)
+    .filter((u): u is string => Boolean(u));
+  if (uris.length > 0) {
+    Image.prefetch(uris, 'memory-disk').catch(() => {
+      // Prefetch is best-effort.
     });
-    clearTimeout(timeout);
-
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-
-    if (Array.isArray(data) && data.length > 0) {
-      // Ensure expired flyers are hidden from shoppers
-      const activeData = data.filter((item: any) => {
-        if (!item.validTo) return true;
-        return new Date(item.validTo) >= new Date();
-      });
-      return activeData.map((item: any) => ({
-        id: item.id,
-        storeName: item.merchant?.name || item.title,
-        storeLogoInitial: item.merchant?.initial || item.title.charAt(0),
-        storeLogoBg: item.merchant?.logoBg || '#075E50',
-        storeLogoColor: item.merchant?.logoColor || '#FFFFFF',
-        badgeText: item.badgeText || 'NEW',
-        badgeVariant: item.badgeVariant || 'lime',
-        flyerDate: item.subtitle || 'Weekly flyer',
-        flyerImage: { uri: resolveMediaUri(item.flyerImageUrl) },
-        flyerAspectRatio: item.aspectRatio || 1.7778, // Standard 9:16 vertical mobile aspect ratio
-        hotspots: (item.hotspots || []).map((h: any) => ({
-          id: h.id,
-          productId: h.productId,
-          x: h.x,
-          y: h.y,
-          width: h.width,
-          height: h.height,
-        })),
-      }));
-    }
-  } catch (err) {
-    console.warn('[API] Could not fetch live flyers, using offline fallback:', err);
   }
+}
 
-  // Fallback to local default flyer
-  return [DEFAULT_STORE_FLYER];
+const FLYERS_TTL_MS = 5 * 60 * 1000;
+const FLYER_DETAIL_TTL_MS = 10 * 60 * 1000;
+const DEALS_TTL_MS = 5 * 60 * 1000;
+const CATEGORIES_TTL_MS = 60 * 60 * 1000;
+
+/** The largest price cut among a flyer's products, in whole percent. */
+function largestDiscount(hotspots: any[]): number {
+  let best = 0;
+  for (const { product } of hotspots) {
+    const regular = Number(product?.regularPrice);
+    const offer = Number(product?.offerPrice);
+    if (product?.offerPrice != null && regular > 0 && offer >= 0 && offer < regular) {
+      best = Math.max(best, Math.floor((1 - offer / regular) * 100));
+    }
+  }
+  return best;
+}
+
+/** Up to three priced products from a flyer's hotspots, one chip per product. */
+function mapFlyerDeals(hotspots: any[]): NonNullable<StoreFlyer['deals']> {
+  const deals = new Map<string, { title: string; price: string }>();
+  for (const { product } of hotspots) {
+    if (deals.size === 3) break;
+    if (!product?.name || product.offerPrice == null) continue;
+    const price = Number(product.offerPrice);
+    if (Number.isFinite(price)) {
+      deals.set(product.id, { title: product.name, price: `$${price.toFixed(2)}` });
+    }
+  }
+  return [...deals.values()];
+}
+
+/** Every product on a flyer, once each. */
+function mapFlyerProducts(hotspots: any[]): FlyerProduct[] {
+  const products = new Map<string, FlyerProduct>();
+  for (const { product } of hotspots) {
+    if (!product?.name) continue;
+    const price = product.offerPrice ?? product.regularPrice;
+    products.set(product.id, {
+      id: product.id,
+      name: product.name,
+      brand: product.brand || '',
+      unit: product.unit || undefined,
+      price: price == null || !Number.isFinite(Number(price)) ? null : Number(price),
+      imageUrl: resolveMediaUri(product.imageUrl),
+    });
+  }
+  return [...products.values()];
+}
+
+// Flyer validity is decided by the API (expired flyers are excluded server-side).
+function mapFlyers(data: unknown): StoreFlyer[] {
+  if (!Array.isArray(data)) return [];
+  return data.map((item: any) => ({
+    id: item.id,
+    merchantId: item.merchant?.id ?? item.merchantId ?? null,
+    storeName: item.merchant?.name || item.title,
+    storeLogoInitial: item.merchant?.initial || item.title.charAt(0),
+    storeLogoBg: item.merchant?.logoBg || '#075E50',
+    storeLogoColor: item.merchant?.logoColor || '#FFFFFF',
+    badgeText: item.badgeText || 'NEW',
+    badgeVariant: item.badgeVariant || 'lime',
+    flyerDate: item.subtitle || 'Weekly flyer',
+    flyerImage: { uri: resolveMediaUri(item.flyerImageUrl) },
+    flyerAspectRatio: item.aspectRatio || 1.7778, // Standard 9:16 vertical mobile aspect ratio
+    deals: mapFlyerDeals(item.hotspots || []),
+    products: mapFlyerProducts(item.hotspots || []),
+    discountPercent: largestDiscount(item.hotspots || []),
+    hotspots: (item.hotspots || []).map((h: any) => ({
+      id: h.id,
+      productId: h.productId,
+      x: h.x,
+      y: h.y,
+      width: h.width,
+      height: h.height,
+    })),
+  }));
 }
 
 /**
- * Fetch a single flyer by ID including all associated hotspots & products
+ * The current store flyers, empty when there are none.
+ * Throws when the API cannot be reached and nothing is cached.
+ */
+export async function getFlyers(onRefresh?: (flyers: StoreFlyer[]) => void): Promise<StoreFlyer[]> {
+  const data = await cachedJson<any[]>('flyers', '/api/v1/flyers', {
+    ttlMs: FLYERS_TTL_MS,
+    onRevalidate: onRefresh ? (fresh) => onRefresh(mapFlyers(fresh)) : undefined,
+  });
+  const flyers = mapFlyers(data);
+  prefetchFlyerImages(flyers);
+  return flyers;
+}
+
+/**
+ * A franchise's current flyers. With a store, only those for that store or for every store.
+ * Throws when the API cannot be reached and nothing is cached.
+ */
+export async function getStoreFlyers(
+  merchantId: string,
+  storeLocationId?: string,
+  onRefresh?: (flyers: StoreFlyer[]) => void,
+): Promise<StoreFlyer[]> {
+  const forStore = (data: any[]) =>
+    mapFlyers(
+      storeLocationId
+        ? data.filter((item) => !item.storeLocationId || item.storeLocationId === storeLocationId)
+        : data,
+    );
+  const data = await cachedJson<any[]>(
+    `flyers:merchant:${merchantId}`,
+    `/api/v1/flyers?status=published&merchantId=${encodeURIComponent(merchantId)}`,
+    {
+      ttlMs: FLYERS_TTL_MS,
+      onRevalidate: onRefresh ? (fresh) => onRefresh(forStore(fresh)) : undefined,
+    },
+  );
+  return forStore(data);
+}
+
+/**
+ * One flyer by ID with its hotspots and products.
+ * Throws when it cannot be loaded and nothing is cached.
  */
 export async function getFlyerById(
   id: string
 ): Promise<{ flyer: StoreFlyer; products: Record<string, Product> }> {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
+  const item = await cachedJson<any>(`flyer:${id}`, `/api/v1/flyers/${encodeURIComponent(id)}`, {
+    ttlMs: FLYER_DETAIL_TTL_MS,
+  });
 
-    const res = await fetch(`${ENV.API_BASE_URL}/api/v1/flyers/${id}`, {
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+  const productsMap: Record<string, Product> = {};
 
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const item = await res.json();
-
-    const productsMap: Record<string, Product> = {};
-
-    const hotspots: Hotspot[] = (item.hotspots || []).map((h: any) => {
-      if (h.product) {
-        productsMap[h.product.id] = {
-          id: h.product.id,
-          name: h.product.name,
-          brand: h.product.brand || '',
-          description: h.product.description || '',
-          regularPrice: h.product.regularPrice == null ? null : Number(h.product.regularPrice),
-          offerPrice: h.product.offerPrice == null ? null : Number(h.product.offerPrice),
-          image: { uri: resolveMediaUri(h.product.imageUrl) },
-          category: h.product.category || 'General',
-          unit: h.product.unit || undefined,
-          sku: h.product.sku || null,
-          upc: h.product.upc || null,
-          options: Array.isArray(h.product.options) ? h.product.options : [],
-        };
-      }
-      return {
-        id: h.id,
-        productId: h.productId,
-        x: h.x,
-        y: h.y,
-        width: h.width,
-        height: h.height,
+  const hotspots: Hotspot[] = (item.hotspots || []).map((h: any) => {
+    if (h.product) {
+      productsMap[h.product.id] = {
+        id: h.product.id,
+        name: h.product.name,
+        brand: h.product.brand || '',
+        description: h.product.description || '',
+        regularPrice: h.product.regularPrice == null ? null : Number(h.product.regularPrice),
+        offerPrice: h.product.offerPrice == null ? null : Number(h.product.offerPrice),
+        image: { uri: resolveMediaUri(h.product.imageUrl) },
+        category: h.product.category || 'General',
+        unit: h.product.unit || undefined,
+        sku: h.product.sku || null,
+        upc: h.product.upc || null,
+        options: Array.isArray(h.product.options) ? h.product.options : [],
+        webUrl: h.product.webUrl || null,
       };
-    });
-
-    const flyer: StoreFlyer = {
-      id: item.id,
-      storeName: item.merchant?.name || item.title,
-      storeLogoInitial: item.merchant?.initial || item.title.charAt(0),
-      storeLogoBg: item.merchant?.logoBg || '#075E50',
-      storeLogoColor: item.merchant?.logoColor || '#FFFFFF',
-      badgeText: item.badgeText || 'NEW',
-      badgeVariant: item.badgeVariant || 'lime',
-      flyerDate: item.subtitle || 'Weekly flyer',
-      flyerImage: { uri: resolveMediaUri(item.flyerImageUrl) },
-      flyerAspectRatio: item.aspectRatio || 1.7778, // Standard 9:16 vertical mobile aspect ratio
-      hotspots,
-      // Store-level policy overrides fall back to the franchise defaults
-      privacyPolicyUrl: item.storeLocation?.privacyPolicyUrl || item.merchant?.privacyPolicyUrl || null,
-      termsUrl: item.storeLocation?.termsUrl || item.merchant?.termsUrl || null,
+    }
+    return {
+      id: h.id,
+      productId: h.productId,
+      x: h.x,
+      y: h.y,
+      width: h.width,
+      height: h.height,
     };
+  });
 
-    return { flyer, products: productsMap };
-  } catch (err) {
-    console.warn('[API] Could not fetch flyer by id, using offline fallback:', err);
-  }
+  const flyer: StoreFlyer = {
+    id: item.id,
+    merchantId: item.merchant?.id ?? item.merchantId ?? null,
+    storeName: item.merchant?.name || item.title,
+    storeLogoInitial: item.merchant?.initial || item.title.charAt(0),
+    storeLogoBg: item.merchant?.logoBg || '#075E50',
+    storeLogoColor: item.merchant?.logoColor || '#FFFFFF',
+    badgeText: item.badgeText || 'NEW',
+    badgeVariant: item.badgeVariant || 'lime',
+    flyerDate: item.subtitle || 'Weekly flyer',
+    flyerImage: { uri: resolveMediaUri(item.flyerImageUrl) },
+    flyerAspectRatio: item.aspectRatio || 1.7778, // Standard 9:16 vertical mobile aspect ratio
+    hotspots,
+    // Store-level policy overrides fall back to the franchise defaults
+    privacyPolicyUrl: item.storeLocation?.privacyPolicyUrl || item.merchant?.privacyPolicyUrl || null,
+    termsUrl: item.storeLocation?.termsUrl || item.merchant?.termsUrl || null,
+  };
 
-  return { flyer: DEFAULT_STORE_FLYER, products: DUMMY_PRODUCTS };
+  return { flyer, products: productsMap };
 }
 
-/**
- * Fetch deals feed
- */
-export async function getDeals(): Promise<DynamicDeal[]> {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
+/** The flyer a product belongs to, for links that carry only the product. Null when unknown. */
+export async function getProductFlyerId(productId: string): Promise<string | null> {
+  const product = await cachedJson<{ flyerId?: string | null }>(
+    `product:${productId}`,
+    `/api/v1/products/${encodeURIComponent(productId)}`,
+    { ttlMs: FLYER_DETAIL_TTL_MS },
+  );
+  return product.flyerId || null;
+}
 
-    const res = await fetch(`${ENV.API_BASE_URL}/api/v1/deals`, {
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+function mapDeals(data: unknown): DynamicDeal[] {
+  if (!Array.isArray(data)) return [];
+  return data.map((d: any) => ({
+    id: d.id,
+    title: d.title,
+    details: d.details || '',
+    priceText: d.priceText,
+    discountPercent: d.discountPercent,
+    badgeText: d.badgeText,
+    imageUrl: resolveMediaUri(d.imageUrl),
+    storeName: d.merchant?.name || '',
+  }));
+}
 
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+/** The deals feed, empty when there are none. Throws when unreachable and nothing is cached. */
+export async function getDeals(onRefresh?: (deals: DynamicDeal[]) => void): Promise<DynamicDeal[]> {
+  const data = await cachedJson<any[]>('deals', '/api/v1/deals', {
+    ttlMs: DEALS_TTL_MS,
+    onRevalidate: onRefresh ? (fresh) => onRefresh(mapDeals(fresh)) : undefined,
+  });
+  return mapDeals(data);
+}
 
-    if (Array.isArray(data) && data.length > 0) {
-      return data.map((d: any) => ({
-        id: d.id,
-        title: d.title,
-        details: d.details || '',
-        priceText: d.priceText,
-        discountPercent: d.discountPercent,
-        badgeText: d.badgeText,
-        imageUrl: resolveMediaUri(d.imageUrl),
-        storeDistance: `${d.merchant?.name || 'Local Store'} · Markham · 1.5 km`,
-      }));
-    }
-  } catch (err) {
-    console.warn('[API] Could not fetch live deals, using offline fallback:', err);
-  }
+function mapCategories(data: unknown): Category[] {
+  if (!Array.isArray(data)) return [];
+  return data.map((c: any) => ({ id: c.id, name: c.name }));
+}
 
-  return [
-    {
-      id: 'deal_pepsi',
-      title: 'Pepsi Original',
-      details: '12 × 355 mL',
-      priceText: '$6.49',
-      storeDistance: 'No Frills · Markham · 1.2 km',
-      imageUrl: '',
-    },
-    {
-      id: 'deal_coke',
-      title: 'Coca-Cola Original',
-      details: '12 × 355 mL',
-      priceText: '$6.99',
-      storeDistance: 'Walmart · Markham · 2.4 km',
-      imageUrl: '',
-    },
-  ];
+/** Store categories in the order set in admin. Throws when unreachable and nothing is cached. */
+export async function getCategories(onRefresh?: (categories: Category[]) => void): Promise<Category[]> {
+  const data = await cachedJson<any[]>('categories', '/api/v1/categories', {
+    ttlMs: CATEGORIES_TTL_MS,
+    onRevalidate: onRefresh ? (fresh) => onRefresh(mapCategories(fresh)) : undefined,
+  });
+  return mapCategories(data);
 }
