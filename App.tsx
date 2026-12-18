@@ -575,5 +575,8 @@ const styles = StyleSheet.create({
   },
   contentArea: {
     flex: 1,
+    // Makes this its own stacking context. Without it the tab bar's zIndex competes with the
+    // splash's directly, and the bar shows on top of the splash.
+    zIndex: 0,
   },
 });

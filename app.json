@@ -83,6 +83,14 @@
           "color": "#075E50",
           "defaultChannel": "price-drops"
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# WorkManager creates these by reflection. Its own rules keep the classes but not their constructors, so R8 removes those and release builds crash on launch.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class * extends androidx.work.InputMerger { <init>(); }"
+          }
+        }
       ]
     ],
     "extra": {
