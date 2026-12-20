@@ -51,6 +51,12 @@ export const aiHome = {
     rowGap: 12,
     paddingHorizontal: 8,
   },
+  /** The results after they were swiped down: they rest `gap` below the search card, over the chips. */
+  dockedResults: {
+    gap: 14,
+    /** What still shows above the home indicator once they are pulled lower to uncover the chips. */
+    peek: 44,
+  },
   /** AI results view (Figma 67:955). Sizes are points. */
   results: {
     sheetRadius: 28,

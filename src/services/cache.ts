@@ -27,6 +27,8 @@ export interface CachedFetchOptions<T> {
   maxStaleMs?: number;
   /** Called with fresh data when a background revalidation succeeds. */
   onRevalidate?: (data: T) => void;
+  /** Skips the cached copy and throws if the network fails, for a refresh the user asked for. */
+  forceRefresh?: boolean;
 }
 
 const memory = new Map<string, Entry<unknown>>();
@@ -103,12 +105,15 @@ function refresh<T>(key: string, path: string): Promise<T> {
  *  - fresh cache  -> returned immediately, no network
  *  - stale cache  -> returned immediately, refreshed in the background
  *  - no cache     -> network (with retry); throws if it fails so callers can fall back
+ *  - forceRefresh -> network, whatever is cached; a failure leaves the cached copy in place
  */
 export async function cachedJson<T>(
   key: string,
   path: string,
-  { ttlMs, maxStaleMs = 24 * 60 * 60 * 1000, onRevalidate }: CachedFetchOptions<T>
+  { ttlMs, maxStaleMs = 24 * 60 * 60 * 1000, onRevalidate, forceRefresh }: CachedFetchOptions<T>
 ): Promise<T> {
+  if (forceRefresh) return refresh<T>(key, path);
+
   const entry = await readEntry<T>(key);
   const age = entry ? Date.now() - entry.savedAt : Infinity;
 

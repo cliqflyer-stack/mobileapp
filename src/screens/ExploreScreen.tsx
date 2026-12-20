@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
   Platform,
   Alert,
   useWindowDimensions,
@@ -34,7 +35,14 @@ import * as icons from '../components/home/homeIcons';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { favoriteFromFlyer, useFavoriteStores } from '../context/FavoriteStoresContext';
-import { getFlyers, getDeals, getCategories, Category, DynamicDeal } from '../services/api';
+import {
+  ALL_STORES_CATEGORY_ID,
+  getFlyers,
+  getDeals,
+  getCategories,
+  Category,
+  DynamicDeal,
+} from '../services/api';
 import { StoreFlyer } from '../data/flyerData';
 
 interface ExploreScreenProps {
@@ -48,6 +56,8 @@ interface ExploreScreenProps {
   /** Opens a flyer, zoomed in on a product when one is given. */
   onFlyerPress?: (flyerId: string, productId?: string) => void;
   onDealPress?: (dealTitle: string) => void;
+  /** Opens every flyer of the chosen category, null for every store. */
+  onSeeAllFlyers: (category: Category | null) => void;
 }
 
 /** Page side margin (Figma 8:28080). */
@@ -70,13 +80,17 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   onMapPress,
   onFlyerPress,
   onDealPress,
+  onSeeAllFlyers,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState('for_you');
+  /** The tapped chip, null until one is tapped. */
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   /** Null until the first answer from the API or the cache. */
   const [loadedFlyers, setLoadedFlyers] = useState<StoreFlyer[] | null>(null);
   const [flyersFailed, setFlyersFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const mounted = useRef(true);
   /** Null until the deals feed has answered. */
   const [dynamicDeals, setDynamicDeals] = useState<DynamicDeal[] | null>(null);
   const favoriteStores = useFavoriteStores();
@@ -129,9 +143,22 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     };
   }, [loadAttempt]);
 
-  const dynamicFlyers = loadedFlyers ?? [];
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // The API's first category until one is tapped, or when the tapped one has since been removed.
+  const activeCategory = categories.find((c) => c.id === selectedCategory) ?? categories[0];
+  // Everything below the chips shows only the stores of the chosen category.
+  const inCategory = ({ categoryId }: { categoryId?: string | null }) =>
+    !activeCategory || activeCategory.id === ALL_STORES_CATEGORY_ID || categoryId === activeCategory.id;
+  const dynamicFlyers = (loadedFlyers ?? []).filter(inCategory);
   const hasNoFlyers = loadedFlyers?.length === 0;
-  const deals = dynamicDeals ?? [];
+  const noneInCategory = loadedFlyers !== null && dynamicFlyers.length === 0;
+  const deals = (dynamicDeals ?? []).filter(inCategory);
   const couldNotLoad = flyersFailed && loadedFlyers === null;
   // The banner advertises the biggest price cut found on the current flyers.
   const largeText = useWindowDimensions().fontScale > 1.3;
@@ -151,6 +178,24 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
       window.alert(`${title}: ${message}`);
     } else {
       Alert.alert(title, message);
+    }
+  };
+
+  /** Pull to refresh: asks the API again, keeping what is on screen when it does not answer. */
+  const refresh = async () => {
+    setRefreshing(true);
+    const [flyers, newCategories, newDeals] = await Promise.allSettled([
+      getFlyers(undefined, { forceRefresh: true }),
+      getCategories(undefined, { forceRefresh: true }),
+      getDeals(undefined, { forceRefresh: true }),
+    ]);
+    if (!mounted.current) return;
+    setRefreshing(false);
+    if (flyers.status === 'fulfilled') setLoadedFlyers(flyers.value);
+    if (newCategories.status === 'fulfilled') setCategories(newCategories.value);
+    if (newDeals.status === 'fulfilled') setDynamicDeals(newDeals.value);
+    if (flyers.status === 'rejected') {
+      showToast("Couldn't refresh", 'Check your connection and try again.');
     }
   };
 
@@ -175,6 +220,17 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           ScrollComponent: Animated.ScrollView,
           onScroll,
           scrollEventThrottle: 16,
+          // react-native-web has no pull gesture; there the browser's own reload does this.
+          refreshControl:
+            Platform.OS === 'web' ? undefined : (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={refresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+                progressBackgroundColor={colors.surfaceWhite}
+              />
+            ),
         }}
         header={
           <View style={styles.header}>
@@ -270,7 +326,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               contentContainerStyle={styles.categoriesContent}
             >
               {categories.map((cat) => {
-                const isSelected = cat.id === selectedCategory;
+                const isSelected = cat.id === activeCategory?.id;
                 return (
                   <TouchableOpacity
                     key={cat.id}
@@ -332,10 +388,15 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
             </Text>
             {dynamicFlyers.length > 0 && (
               <TouchableOpacity
-                onPress={() => showToast('Flyers', `Browsing all ${dynamicFlyers.length} flyers`)}
+                onPress={() =>
+                  onSeeAllFlyers(
+                    activeCategory && activeCategory.id !== ALL_STORES_CATEGORY_ID ? activeCategory : null,
+                  )
+                }
                 activeOpacity={0.7}
                 hitSlop={LINK_SLOP}
                 accessibilityRole="button"
+                accessibilityLabel="See all of this week's flyers"
               >
                 <Text style={[styles.sectionLink, fonts.semiBold]}>See all</Text>
               </TouchableOpacity>
@@ -357,8 +418,16 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               title="No flyers this week"
               subtitle="New flyers show up here as stores publish them."
             />
+          ) : noneInCategory ? (
+            <CalloutCard
+              iconName="newspaper-outline"
+              title={`Nothing in ${activeCategory?.name} this week`}
+              subtitle="Pick another category to see more flyers."
+            />
           ) : (
             <FlyerCarousel
+              // A new category starts at its first store.
+              key={activeCategory?.id ?? ALL_STORES_CATEGORY_ID}
               flyers={dynamicFlyers.slice(0, CAROUSEL_LIMIT)}
               gutter={GUTTER}
               favorites={favorites}

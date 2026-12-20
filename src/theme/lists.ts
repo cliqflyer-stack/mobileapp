@@ -7,12 +7,15 @@ export const lists = {
   checkbox: 20,
   thumb: { width: 48, height: 48 },
   stepper: { width: 92, height: 32 },
+  /** The add item field, the store list under it and that list's rows. */
+  addBar: { height: 64, inputHeight: 28, panelHeight: 300, minPanelHeight: 200, optionHeight: 56 },
   watchThumb: { width: 76, height: 76 },
   type: {
     tiny: 11,
     small: 12,
     body: 13,
     name: 14,
+    input: 16,
     section: 17,
     price: 18,
     watchPrice: 27,

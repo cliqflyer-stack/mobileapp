@@ -13,11 +13,13 @@ export type ScreenId =
   | 'explore'
   | 'store_flyer'
   | 'store'
+  | 'weekly_flyers'
   | 'search'
   | 'search_results'
   | 'deal'
   | 'map'
   | 'ai'
+  | 'ai_history'
   | 'list';
 
 interface ScreenSwitcherProps {

@@ -13,8 +13,10 @@ import {
   AccountScreen,
   StoreFlyerScreen,
   StoreScreen,
+  WeeklyFlyersScreen,
   MapScreen,
   AiScreen,
+  SearchHistoryScreen,
   ListScreen,
   SearchScreen,
   SearchResultsScreen,
@@ -22,7 +24,7 @@ import {
 } from './src/screens';
 import { SmoothScreenTransition, TabBarHost, TabKey } from './src/components/ui';
 import type { ListTab } from './src/components/list/ListTabs';
-import type { AiSession } from './src/screens/AiScreen';
+import { newSearchSession, type AiSession } from './src/screens/AiScreen';
 import type { ResultsSession } from './src/screens/SearchResultsScreen';
 import type { DealOffer } from './src/data/dealData';
 import { AnimatedSplash } from './src/components/splash/AnimatedSplash';
@@ -33,13 +35,14 @@ import type { StoreRef } from './src/services/searchApi';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ShoppingListProvider } from './src/context/ShoppingListContext';
 import { FavoriteStoresProvider } from './src/context/FavoriteStoresContext';
+import { SearchHistoryProvider } from './src/context/SearchHistoryContext';
 import { WatchlistProvider } from './src/context/WatchlistContext';
 import { onPriceAlertOpened, syncPushDevice } from './src/services/push';
 import { City, loadSavedCity, restoreCityForUser } from './src/services/location';
 import { SessionUser } from './src/services/session';
 import type { ScreenId } from './src/components/ui/ScreenSwitcher';
 import { AppLink, parseAppLink } from './src/navigation/links';
-import { getProductFlyerId } from './src/services/api';
+import { Category, getProductFlyerId } from './src/services/api';
 import { ENV } from './src/config/env';
 
 type DealLink = Exclude<AppLink, { kind: 'reset_password' }>;
@@ -61,11 +64,13 @@ const TAB_FOR_SCREEN: Partial<Record<ScreenId, TabKey>> = {
   map: 'explore',
   store_flyer: 'explore',
   store: 'explore',
+  weekly_flyers: 'explore',
   search: 'explore',
   search_results: 'explore',
   deal: 'explore',
   list: 'list',
   ai: 'ai',
+  ai_history: 'ai',
   account: 'account',
 };
 
@@ -73,7 +78,14 @@ const TAB_FOR_SCREEN: Partial<Record<ScreenId, TabKey>> = {
 const LEAVES_AI: readonly ScreenId[] = ['explore', 'map', 'account'];
 
 /** Screens the Explore tab leads home from. */
-const UNDER_EXPLORE: readonly ScreenId[] = ['store_flyer', 'store', 'search', 'search_results', 'deal'];
+const UNDER_EXPLORE: readonly ScreenId[] = [
+  'store_flyer',
+  'store',
+  'weekly_flyers',
+  'search',
+  'search_results',
+  'deal',
+];
 
 interface FlyerVisit {
   flyerId: string;
@@ -94,7 +106,9 @@ export default function App() {
       <ShoppingListProvider>
         <WatchlistProvider>
           <FavoriteStoresProvider>
-            <AppShell />
+            <SearchHistoryProvider>
+              <AppShell />
+            </SearchHistoryProvider>
           </FavoriteStoresProvider>
         </WatchlistProvider>
       </ShoppingListProvider>
@@ -125,10 +139,13 @@ function AppShell() {
   const [mapStoreId, setMapStoreId] = useState<string | undefined>(undefined);
   // The franchise or store being looked at, set when arriving from a search result.
   const [selectedStore, setSelectedStore] = useState<StoreRef | null>(null);
+  // The category "See all" was tapped in, null for every store.
+  const [flyersCategory, setFlyersCategory] = useState<Category | null>(null);
   // Bumped for each deal link, so opening the same link again shows its product again.
   const [dealLinkCount, setDealLinkCount] = useState(0);
   const screen = currentScreen(nav);
-  // SwippeAI's results, kept while a flyer or the list is open on top, so Back returns to them.
+  // SwippeAI's last search, kept while a flyer, the list or the history is open on top, so Back
+  // returns to it.
   const aiSessionRef = useRef<AiSession | null>(null);
   // Words handed over from the search page, for SwippeAI's own field.
   const aiDraftRef = useRef('');
@@ -372,6 +389,10 @@ function AppShell() {
             }}
             onSearchPress={() => openSearch('')}
             onFlyerPress={openFlyer}
+            onSeeAllFlyers={(category) => {
+              setFlyersCategory(category);
+              push('weekly_flyers');
+            }}
             onDealPress={(dealTitle) => showFeedback('Deal', `Viewing details for ${dealTitle}`)}
           />
         );
@@ -429,7 +450,6 @@ function AppShell() {
             preview={visit.preview}
             cityId={savedCity?.id}
             onBack={back}
-            onSignIn={() => push('sign_in_options')}
             onOpenFlyer={openFlyer}
             onOpenMap={(storeId) => {
               setMapStoreId(storeId);
@@ -448,11 +468,6 @@ function AppShell() {
             flyerId={visit?.flyerId}
             focusProductId={visit?.productId ?? undefined}
             onOpenList={openList}
-            onSignIn={(productId) => {
-              // Comes back to the product they wanted to watch.
-              if (visit) setFlyerVisits((visits) => ({ ...visits, [depth]: { ...visit, productId } }));
-              push('sign_in_options');
-            }}
             onBack={back}
           />
         );
@@ -465,7 +480,7 @@ function AppShell() {
             onTabChange={setListTab}
             onSignIn={() => push('sign_in_options')}
             onOpenProduct={openFlyer}
-            onAddFromStore={(merchantId, name) => {
+            onOpenStore={(merchantId, name) => {
               setSelectedStore({
                 merchantId,
                 title: name,
@@ -489,6 +504,15 @@ function AppShell() {
             onFlyerPress={(flyerId) => openFlyer(flyerId)}
           />
         ) : null;
+
+      case 'weekly_flyers':
+        return (
+          <WeeklyFlyersScreen
+            category={flyersCategory}
+            onBack={back}
+            onFlyerPress={(flyerId) => openFlyer(flyerId)}
+          />
+        );
 
       case 'map':
         return (
@@ -514,6 +538,20 @@ function AppShell() {
             }}
             onViewFlyer={openFlyer}
             onOpenList={openList}
+            onOpenHistory={() => push('ai_history')}
+          />
+        );
+
+      case 'ai_history':
+        return (
+          <SearchHistoryScreen
+            onBack={() => backTo('ai')}
+            onViewFlyer={openFlyer}
+            onSearch={(query) => {
+              aiSessionRef.current = newSearchSession(query);
+              backTo('ai');
+            }}
+            onSignIn={() => push('sign_in_options')}
           />
         );
 

@@ -34,8 +34,6 @@ interface StoreFlyerScreenProps {
   onBack: () => void;
   /** Opens the shopping list. */
   onOpenList: () => void;
-  /** Watching a price needs an account. The product is the one to come back to. */
-  onSignIn: (productId: string) => void;
   flyerId?: string;
   /** Product to zoom to and open once the flyer has loaded, when it has a hotspot on this flyer. */
   focusProductId?: string;
@@ -44,7 +42,6 @@ interface StoreFlyerScreenProps {
 export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
   onBack,
   onOpenList,
-  onSignIn,
   flyerId,
   focusProductId,
 }) => {
@@ -186,7 +183,6 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
   };
 
   const toggleWatch = async (product: Product) => {
-    if (!watches.signedIn) return onSignIn(product.id);
     setWatchBusy(true);
     const watched = watches.find(product.id);
     await (watched ? watches.unwatch(watched.id) : watches.watch(product.id));
@@ -436,7 +432,9 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textMutedDark,
   },
+  // Edge to edge: cancels viewerContent's side padding, which the header rows keep.
   canvasSection: {
     flex: 1,
+    marginHorizontal: -spacing.lg,
   },
 });

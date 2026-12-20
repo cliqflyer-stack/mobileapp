@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import Animated, { interpolate, SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { useFonts } from 'expo-font';
@@ -48,6 +49,15 @@ interface AiHomeComposerProps {
    * free area above the composer, in screen coordinates, that the wordmark is centred in.
    */
   onWordmarkAreaLayout: (layout: LayoutRectangle) => void;
+  /**
+   * A sheet the parent draws over the bottom of this view. `sheetOpen` 1 covers the chips; 0 leaves
+   * `sheetPeek` points of it below them. No sheet: `sheetPeek` 0.
+   */
+  sheetOpen: SharedValue<number>;
+  sheetPeek: number;
+  /** True while that sheet covers the chips. */
+  suggestionsCovered: boolean;
+  onInputFocus: () => void;
 }
 
 // AI Home (Figma 509:10)
@@ -58,6 +68,10 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
   onVoiceSearch,
   isListening,
   onWordmarkAreaLayout,
+  sheetOpen,
+  sheetPeek,
+  suggestionsCovered,
+  onInputFocus,
 }) => {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -77,7 +91,16 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
     }
   };
 
-  const paddingBottom = Math.max(insets.bottom, aiHome.homeIndicatorHeight) + aiHome.bottomGap;
+  const restingPadding = Math.max(insets.bottom, aiHome.homeIndicatorHeight) + aiHome.bottomGap;
+  const bottomStyle = useAnimatedStyle(() => {
+    if (sheetPeek === 0) return { paddingBottom: restingPadding };
+    const lowered = Math.max(restingPadding, sheetPeek + aiHome.dockedResults.gap);
+    return { paddingBottom: interpolate(sheetOpen.value, [0, 1], [lowered, restingPadding]) };
+  });
+  // Gone once covered: the sheet's rounded corners would show a bit of them.
+  const chipsStyle = useAnimatedStyle(() => ({
+    opacity: sheetPeek === 0 ? 1 : interpolate(sheetOpen.value, [0.8, 1], [1, 0], 'clamp'),
+  }));
 
   return (
     <View style={styles.screen}>
@@ -102,7 +125,7 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
             onLayout={(event) => onWordmarkAreaLayout(event.nativeEvent.layout)}
           />
 
-          <View style={{ paddingBottom }}>
+          <Animated.View style={bottomStyle}>
             {/* Tapping anywhere on the card starts typing. */}
             <Pressable
               accessible={false}
@@ -115,7 +138,10 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
                 value={query}
                 onChangeText={onChangeQuery}
                 onSubmitEditing={submitTypedQuery}
-                onFocus={() => setIsInputFocused(true)}
+                onFocus={() => {
+                  setIsInputFocused(true);
+                  onInputFocus();
+                }}
                 onBlur={() => setIsInputFocused(false)}
                 placeholder={isListening ? 'Listening…' : 'Search Pepsi, Coke or anything'}
                 placeholderTextColor={colors.aiInkMuted}
@@ -145,35 +171,37 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
             </Pressable>
 
             {/* Edge to edge: only the first chip is set in, level with the card above. */}
-            <ScrollView
-              horizontal
-              style={styles.suggestions}
-              contentContainerStyle={styles.suggestionsContent}
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={styles.chipRows}>
-                {SUGGESTION_ROWS.map((row, rowIndex) => (
-                  <View key={rowIndex} style={styles.chipRow}>
-                    {row.map((chip) => (
-                      <TouchableOpacity
-                        key={chip.label}
-                        style={styles.chipTarget}
-                        activeOpacity={0.7}
-                        onPress={() => onSubmit(chip.label)}
-                        accessibilityRole="button"
-                        accessibilityLabel={chip.label}
-                      >
-                        <View style={[styles.chip, { minWidth: chip.width }]}>
-                          <Text style={[styles.chipLabel, mediumFont]}>{chip.label}</Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            </ScrollView>
-          </View>
+            <Animated.View style={chipsStyle} aria-hidden={suggestionsCovered}>
+              <ScrollView
+                horizontal
+                style={styles.suggestions}
+                contentContainerStyle={styles.suggestionsContent}
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                <View style={styles.chipRows}>
+                  {SUGGESTION_ROWS.map((row, rowIndex) => (
+                    <View key={rowIndex} style={styles.chipRow}>
+                      {row.map((chip) => (
+                        <TouchableOpacity
+                          key={chip.label}
+                          style={styles.chipTarget}
+                          activeOpacity={0.7}
+                          onPress={() => onSubmit(chip.label)}
+                          accessibilityRole="button"
+                          accessibilityLabel={chip.label}
+                        >
+                          <View style={[styles.chip, { minWidth: chip.width }]}>
+                            <Text style={[styles.chipLabel, mediumFont]}>{chip.label}</Text>
+                          </View>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
+            </Animated.View>
+          </Animated.View>
         </ScrollView>
       </KeyboardSafeView>
     </View>

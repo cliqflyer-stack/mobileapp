@@ -27,7 +27,8 @@ function isScrolledDown(target: HTMLElement | null, root: HTMLElement): boolean 
 /**
  * Web version of the pull-down-to-go-back area, built on touch and mouse events: the browser keeps
  * scrolling the list as usual, and only a downward drag that starts at the top moves the sheet.
- * `headerHeight` is not needed here, the header has nothing scrolled above it.
+ * `headerHeight` is not needed here, the header has nothing scrolled above it. The screen runs the
+ * closing animation, so `onClosed` is not needed either.
  */
 export const AiSwipeDownArea: React.FC<AiSwipeDownAreaProps> = (props) => {
   const ref = useRef<React.ComponentRef<typeof View>>(null);
@@ -98,7 +99,7 @@ export const AiSwipeDownArea: React.FC<AiSwipeDownAreaProps> = (props) => {
       const far = dy > travel.value * swipeCloseShare;
       const flung = current.velocity > swipeCloseVelocity && dy > swipeSlop;
       if (!canceled && (far || flung)) {
-        onClose();
+        onClose(false);
       } else if (follow) {
         progress.value = withTiming(1, { duration: swipeSettle, easing: Easing.bezier(...easing) });
       }

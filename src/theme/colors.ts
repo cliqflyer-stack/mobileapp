@@ -35,6 +35,8 @@ export const colors = {
   borderSubtle: '#ECEFEA',      // List divider lines
   borderFocus: '#075E50',       // Active input focus outline
   
+  neutralGrey: '#808080',       // Has no colour of its own: blended over images to turn them grey
+
   // Semantic & Social
   socialFacebook: '#1877F2',    // Official Facebook blue
   socialGoogle: '#EA4335',      // Google brand red

@@ -1,4 +1,4 @@
-import type { ListItem, ListProduct, ListSource, NewListItem } from '../data/listData';
+import type { ListItem, ListProduct, ListTarget, NewListItem, ProductSource } from '../data/listData';
 
 /**
  * The shopping list behind every screen. It changes at once when something is tapped and is
@@ -7,12 +7,21 @@ import type { ListItem, ListProduct, ListSource, NewListItem } from '../data/lis
  *
  * Free of React and React Native: storage, the API and messages are passed in.
  */
+type Marks = Pick<ListItem, 'productId' | 'quantity' | 'completed'>;
+export type MergeItem =
+  | (Marks & { source: ProductSource })
+  | (Marks & { source: 'custom'; name: string; merchantId: string | null });
+
 export interface ListRemote {
   list(): Promise<{ items: ListItem[] }>;
-  put(productId: string, body: { quantity?: number; source?: ListSource }): Promise<{ item: ListItem }>;
+  put(productId: string, body: { quantity?: number; source?: ProductSource }): Promise<{ item: ListItem }>;
+  putCustom(
+    id: string,
+    body: { name: string; merchantId: string | null; quantity?: number },
+  ): Promise<{ item: ListItem }>;
   patch(productId: string, body: { quantity?: number; completed?: boolean }): Promise<{ item: ListItem }>;
   remove(productId: string): Promise<unknown>;
-  merge(items: Pick<ListItem, 'productId' | 'quantity' | 'completed' | 'source'>[]): Promise<{ items: ListItem[] }>;
+  merge(items: MergeItem[]): Promise<{ items: ListItem[] }>;
   preview(productIds: string[]): Promise<{ products: ListProduct[] }>;
 }
 
@@ -24,6 +33,8 @@ export interface ListStorage {
 
 export interface ListState {
   items: readonly ListItem[];
+  /** Names the shopper typed before, newest first. Kept on this device only, until sign-out. */
+  typed: readonly string[];
   /** `error` only when there is nothing to show; `stale` when what is shown could not be renewed. */
   status: 'loading' | 'ready' | 'error';
   stale: boolean;
@@ -35,9 +46,25 @@ type Owner = string | null | undefined;
 const GUEST_KEY = 'swippe:list:guest';
 const ACCOUNT_KEY = 'swippe:list:account';
 
+const MAX_TYPED = 30;
+
 interface Saved {
   userId: string | null;
   items: ListItem[];
+  /** Missing in lists saved by older versions. */
+  typed?: string[];
+}
+
+/** Each name once, whatever its capitals; the first one wins. */
+function uniqueNames(names: readonly string[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const name of names) if (!byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
+  return [...byKey.values()].slice(0, MAX_TYPED);
+}
+
+function toMergeItem({ productId, quantity, completed, source, name, merchantId }: ListItem): MergeItem {
+  const marks = { productId, quantity, completed };
+  return source === 'custom' ? { ...marks, source, name, merchantId } : { ...marks, source };
 }
 
 export function createShoppingListStore(
@@ -45,6 +72,7 @@ export function createShoppingListStore(
   storage: ListStorage,
   onError: (err: unknown) => void,
   limits: { items: number; quantity: number },
+  newId: () => string,
 ) {
   let owner: Owner;
   /** Changes with the owner, so that late answers for the previous one are dropped. */
@@ -55,13 +83,14 @@ export function createShoppingListStore(
   let local = new Map<string, ListItem>();
   /** What the account is known to hold. */
   let confirmed = new Map<string, ListItem>();
+  let typed: string[] = [];
   const syncing = new Set<string>();
-  let state: ListState = { items: [], status: 'loading', stale: false };
+  let state: ListState = { items: [], typed: [], status: 'loading', stale: false };
   const listeners = new Set<() => void>();
   let saving: Promise<unknown> = Promise.resolve();
 
   function emit(next: Partial<ListState> = {}) {
-    state = { ...state, ...next, items: [...local.values()] };
+    state = { ...state, ...next, items: [...local.values()], typed };
     listeners.forEach((listener) => listener());
   }
 
@@ -73,7 +102,7 @@ export function createShoppingListStore(
 
   function save() {
     if (!loaded || owner === undefined) return;
-    const saved: Saved = { userId: owner, items: [...local.values()] };
+    const saved: Saved = { userId: owner, items: [...local.values()], typed };
     void enqueue(() => storage.setItem(owner === null ? GUEST_KEY : ACCOUNT_KEY, JSON.stringify(saved)));
   }
 
@@ -103,10 +132,11 @@ export function createShoppingListStore(
         } else if (!have) {
           // The quantity is left out when untouched: the product may already be on the account,
           // added from another phone.
-          ({ item } = await remote.put(productId, {
-            source: want.source,
-            ...(want.quantity === 1 ? {} : { quantity: want.quantity }),
-          }));
+          const quantity = want.quantity === 1 ? {} : { quantity: want.quantity };
+          ({ item } =
+            want.source === 'custom'
+              ? await remote.putCustom(productId, { name: want.name, merchantId: want.merchantId, ...quantity })
+              : await remote.put(productId, { source: want.source, ...quantity }));
         } else {
           const body = {
             ...(want.quantity === have.quantity ? {} : { quantity: want.quantity }),
@@ -152,11 +182,13 @@ export function createShoppingListStore(
       if (epoch !== startedIn) return;
       const added = [...local];
       local = new Map([...(saved?.items ?? []).map((i) => [i.productId, i] as const), ...added]);
+      typed = uniqueNames([...typed, ...(saved?.typed ?? [])]);
       loaded = true;
       save();
       emit({ status: 'ready' });
     }
-    const ids = [...local.keys()];
+    // Typed items have no product whose details could have changed.
+    const ids = [...local.values()].filter((item) => item.source !== 'custom').map((item) => item.productId);
     if (ids.length === 0) return emit({ stale: false });
     try {
       const { products } = await remote.preview(ids);
@@ -177,6 +209,7 @@ export function createShoppingListStore(
     if (!loaded) {
       const saved = await read(ACCOUNT_KEY);
       if (epoch !== startedIn) return;
+      if (saved?.userId === userId) typed = uniqueNames([...typed, ...(saved.typed ?? [])]);
       if (saved?.userId === userId && saved.items.length > 0) {
         for (const item of saved.items) {
           confirmed.set(item.productId, item);
@@ -187,11 +220,14 @@ export function createShoppingListStore(
     }
     try {
       // Kept on the device until the account has them, so a failed merge is simply tried again.
-      const guest = (await read(GUEST_KEY))?.items ?? [];
+      const onDevice = await read(GUEST_KEY);
+      if (epoch !== startedIn) return;
+      const guest = onDevice?.items ?? [];
+      typed = uniqueNames([...typed, ...(onDevice?.typed ?? [])]);
       for (;;) {
         const before = changes;
         const { items } = guest.length > 0
-          ? await remote.merge(guest.map(({ productId, quantity, completed, source }) => ({ productId, quantity, completed, source })))
+          ? await remote.merge(guest.map(toMergeItem))
           : await remote.list();
         if (epoch !== startedIn) return;
         if (guest.length > 0) await enqueue(() => storage.removeItem(GUEST_KEY));
@@ -241,6 +277,7 @@ export function createShoppingListStore(
       loaded = false;
       local = new Map();
       confirmed = new Map();
+      typed = [];
       syncing.clear();
       // The next person on this phone must not find it.
       if (leaving || next === null) void enqueue(() => storage.removeItem(ACCOUNT_KEY));
@@ -262,6 +299,31 @@ export function createShoppingListStore(
         quantity: 1,
         completed: false,
         ...product,
+      });
+      return true;
+    },
+
+    /** Adds something typed in, under a store or on the shopper's own list. Returns false when the list is full. */
+    addCustom(name: string, target: ListTarget): boolean {
+      if (local.size >= limits.items) return false;
+      typed = uniqueNames([name, ...typed]);
+      const productId = `custom_${newId()}`;
+      change(productId, {
+        productId,
+        flyerId: null,
+        merchantId: target.merchantId,
+        merchantName: target.merchantName,
+        city: null,
+        name,
+        brand: '',
+        unit: null,
+        imageUrl: '',
+        priceCents: null,
+        currency: 'CAD',
+        offerStatus: 'current',
+        quantity: 1,
+        completed: false,
+        source: 'custom',
       });
       return true;
     },

@@ -2,7 +2,9 @@
 
 /** Decided by the server: the app never works out for itself whether a flyer is current. */
 export type OfferStatus = 'current' | 'upcoming' | 'ended';
-export type ListSource = 'flyer' | 'ai';
+/** `custom` was typed in by the shopper: it has a name and perhaps a store, but no product. */
+export type ListSource = 'flyer' | 'ai' | 'custom';
+export type ProductSource = Exclude<ListSource, 'custom'>;
 
 export interface ListProduct {
   productId: string;
@@ -29,10 +31,22 @@ export interface ListItem extends ListProduct {
 export type NewListItem = Pick<
   ListProduct,
   'productId' | 'flyerId' | 'merchantId' | 'merchantName' | 'name' | 'brand' | 'unit' | 'imageUrl' | 'priceCents'
-> & { source: ListSource };
+> & { source: ProductSource };
 
 export const MAX_QUANTITY = 99;
 export const MAX_LIST_ITEMS = 200;
+export const MAX_CUSTOM_NAME = 100;
+
+/** Where a typed item goes: a store, or with `merchantId` null the shopper's own list. */
+export interface ListTarget {
+  merchantId: string | null;
+  merchantName: string;
+}
+
+export const MY_LIST: ListTarget = { merchantId: null, merchantName: 'My List' };
+
+/** One line of text, the way the server stores it. */
+export const cleanName = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, MAX_CUSTOM_NAME).trim();
 
 export interface WatchItem {
   id: string;
@@ -69,11 +83,13 @@ export interface StoreGroup {
   data: ListItem[];
 }
 
-/** One group per store chain, in the order their first item was added. */
+export const MY_LIST_KEY = 'my-list';
+
+/** The shopper's own list, then one group per store chain in the order their first item was added. */
 export function groupByStore(items: readonly ListItem[]): StoreGroup[] {
-  const groups = new Map<string, StoreGroup>();
+  const groups = new Map<string, StoreGroup>([[MY_LIST_KEY, { key: MY_LIST_KEY, ...MY_LIST, data: [] }]]);
   for (const item of items) {
-    const key = item.merchantId ?? item.merchantName;
+    const key = item.merchantId ?? (item.source === 'custom' ? MY_LIST_KEY : item.merchantName);
     const group = groups.get(key) ?? { key, merchantId: item.merchantId, merchantName: item.merchantName, data: [] };
     group.data.push(item);
     groups.set(key, group);
@@ -81,14 +97,50 @@ export function groupByStore(items: readonly ListItem[]): StoreGroup[] {
   return [...groups.values()];
 }
 
-/** The total of what can be bought at a known price now; the rest is only counted. */
+const STAPLES = ['Milk', 'Cheese', 'Eggs', 'Bread', 'Bananas', 'Butter', 'Chicken', 'Coffee'];
+
+/**
+ * What to offer while typing: names typed before, newest first, then common groceries. Leaves out
+ * what is still to be bought from the same place.
+ */
+export function suggestNames(
+  typed: readonly string[],
+  items: readonly ListItem[],
+  target: ListTarget,
+  text: string,
+  count: number,
+): string[] {
+  const query = cleanName(text).toLowerCase();
+  const seen = new Set(
+    items
+      .filter((item) => !item.completed && item.source === 'custom' && item.merchantId === target.merchantId)
+      .map((item) => item.name.toLowerCase()),
+  );
+  const found: string[] = [];
+  for (const name of [...typed, ...STAPLES]) {
+    const key = name.toLowerCase();
+    if (seen.has(key) || key === query || !key.includes(query)) continue;
+    seen.add(key);
+    found.push(name);
+    if (found.length === count) break;
+  }
+  return found;
+}
+
+/** The total of what can be bought at a known price now; unpriced products are only counted. */
 export function listTotal(items: readonly ListItem[]): { totalCents: number; counted: number; left: number } {
   let totalCents = 0;
   let counted = 0;
+  let left = 0;
   for (const item of items) {
-    if (item.offerStatus !== 'current' || item.priceCents === null) continue;
+    // Nobody expects a price on something they typed.
+    if (item.source === 'custom') continue;
+    if (item.offerStatus !== 'current' || item.priceCents === null) {
+      left += 1;
+      continue;
+    }
     totalCents += item.priceCents * item.quantity;
     counted += 1;
   }
-  return { totalCents, counted, left: items.length - counted };
+  return { totalCents, counted, left };
 }

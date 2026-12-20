@@ -1,5 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { isRunningInExpoGo } from 'expo';
 import MapView, { Marker, PROVIDER_DEFAULT, PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import { ENV } from '../../config/env';
 import { colors, radii, spacing } from '../../theme';
@@ -7,8 +8,8 @@ import type { Point } from '../../services/location';
 import { PIN_HEIGHT, StorePin } from './StorePin';
 import { MIN_SPAN_DEGREES, PlacedStore, StoreMapProps, StoreMapRef } from './types';
 
-/** An Android build without a key would crash on showing a map. */
-const MAP_UNAVAILABLE = Platform.OS === 'android' && !ENV.GOOGLE_MAPS_ANDROID_KEY;
+/** An Android build without a key would crash on showing a map. Expo Go brings its own key. */
+const MAP_UNAVAILABLE = Platform.OS === 'android' && !ENV.GOOGLE_MAPS_ANDROID_KEY && !isRunningInExpoGo();
 
 function regionFor(points: Point[]): Region | undefined {
   if (points.length === 0) return undefined;

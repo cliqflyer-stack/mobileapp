@@ -12,12 +12,17 @@ export interface DynamicDeal {
   badgeText?: string;
   imageUrl: string;
   storeName: string;
+  /** The store's category, null when it has none. */
+  categoryId: string | null;
 }
 
 export interface Category {
   id: string;
   name: string;
 }
+
+/** The category that stands for every store, whichever category each store is in. */
+export const ALL_STORES_CATEGORY_ID = 'for_you';
 
 /**
  * Helper to resolve API URLs into full network URIs
@@ -43,6 +48,11 @@ function prefetchFlyerImages(flyers: StoreFlyer[], limit = 6): void {
       // Prefetch is best-effort.
     });
   }
+}
+
+export interface LoadOptions {
+  /** Goes to the network even when the cached copy is fresh. Throws when it cannot be reached. */
+  forceRefresh?: boolean;
 }
 
 const FLYERS_TTL_MS = 5 * 60 * 1000;
@@ -101,6 +111,7 @@ function mapFlyers(data: unknown): StoreFlyer[] {
   return data.map((item: any) => ({
     id: item.id,
     merchantId: item.merchant?.id ?? item.merchantId ?? null,
+    categoryId: item.merchant?.categoryId ?? null,
     storeName: item.merchant?.name || item.title,
     storeLogoInitial: item.merchant?.initial || item.title.charAt(0),
     storeLogoBg: item.merchant?.logoBg || '#075E50',
@@ -128,10 +139,14 @@ function mapFlyers(data: unknown): StoreFlyer[] {
  * The current store flyers, empty when there are none.
  * Throws when the API cannot be reached and nothing is cached.
  */
-export async function getFlyers(onRefresh?: (flyers: StoreFlyer[]) => void): Promise<StoreFlyer[]> {
+export async function getFlyers(
+  onRefresh?: (flyers: StoreFlyer[]) => void,
+  { forceRefresh }: LoadOptions = {},
+): Promise<StoreFlyer[]> {
   const data = await cachedJson<any[]>('flyers', '/api/v1/flyers', {
     ttlMs: FLYERS_TTL_MS,
     onRevalidate: onRefresh ? (fresh) => onRefresh(mapFlyers(fresh)) : undefined,
+    forceRefresh,
   });
   const flyers = mapFlyers(data);
   prefetchFlyerImages(flyers);
@@ -247,14 +262,19 @@ function mapDeals(data: unknown): DynamicDeal[] {
     badgeText: d.badgeText,
     imageUrl: resolveMediaUri(d.imageUrl),
     storeName: d.merchant?.name || '',
+    categoryId: d.merchant?.categoryId ?? null,
   }));
 }
 
 /** The deals feed, empty when there are none. Throws when unreachable and nothing is cached. */
-export async function getDeals(onRefresh?: (deals: DynamicDeal[]) => void): Promise<DynamicDeal[]> {
+export async function getDeals(
+  onRefresh?: (deals: DynamicDeal[]) => void,
+  { forceRefresh }: LoadOptions = {},
+): Promise<DynamicDeal[]> {
   const data = await cachedJson<any[]>('deals', '/api/v1/deals', {
     ttlMs: DEALS_TTL_MS,
     onRevalidate: onRefresh ? (fresh) => onRefresh(mapDeals(fresh)) : undefined,
+    forceRefresh,
   });
   return mapDeals(data);
 }
@@ -265,10 +285,14 @@ function mapCategories(data: unknown): Category[] {
 }
 
 /** Store categories in the order set in admin. Throws when unreachable and nothing is cached. */
-export async function getCategories(onRefresh?: (categories: Category[]) => void): Promise<Category[]> {
+export async function getCategories(
+  onRefresh?: (categories: Category[]) => void,
+  { forceRefresh }: LoadOptions = {},
+): Promise<Category[]> {
   const data = await cachedJson<any[]>('categories', '/api/v1/categories', {
     ttlMs: CATEGORIES_TTL_MS,
     onRevalidate: onRefresh ? (fresh) => onRefresh(mapCategories(fresh)) : undefined,
+    forceRefresh,
   });
   return mapCategories(data);
 }

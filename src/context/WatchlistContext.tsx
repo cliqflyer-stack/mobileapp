@@ -1,8 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { WatchItem } from '../data/listData';
 import { showMessage } from '../services/feedback';
+import { createGuestWatchlist, MAX_WATCHES } from '../services/guestWatchlist';
 import { ApiError } from '../services/http';
-import { watchApi } from '../services/listApi';
+import { guestWatchApi, watchApi } from '../services/listApi';
 import { useAuth } from './AuthContext';
 
 interface WatchlistValue {
@@ -15,69 +17,95 @@ interface WatchlistValue {
   find: (productId: string) => WatchItem | undefined;
   watch: (productId: string) => Promise<boolean>;
   unwatch: (id: string) => Promise<void>;
+  /** Alerts are sent to an account, so this one needs someone to be signed in. */
   setNotify: (id: string, notify: boolean) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
 
 const WatchlistContext = createContext<WatchlistValue | null>(null);
 
+/** `undefined` until the stored session has been checked, `null` when signed out. */
+type Owner = string | null | undefined;
+
 interface Loaded {
-  userId: string | null;
+  owner: Owner;
   items: readonly WatchItem[];
   status: WatchlistValue['status'];
   stale: boolean;
 }
 
-const empty = (userId: string | null): Loaded => ({ userId, items: [], status: 'loading', stale: false });
+const empty = (owner: Owner): Loaded => ({ owner, items: [], status: 'loading', stale: false });
 
 const explain = (err: unknown) =>
   showMessage('Watch list', err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
 
+const guestList = createGuestWatchlist(guestWatchApi, AsyncStorage);
+
+/** Moves what was watched before signing in. When that fails it stays on the device for next time. */
+async function moveGuestList(): Promise<void> {
+  const skipped = await guestList.moveToAccount().catch(() => 0);
+  if (skipped === 0) return;
+  showMessage(
+    'Watch list',
+    `${skipped} ${skipped === 1 ? 'product' : 'products'} from this device couldn't be added to your account. You can watch up to ${MAX_WATCHES}.`,
+  );
+}
+
 /**
- * Prices are only meaningful fresh, so nothing is stored on the device: the list is read when
- * someone signs in and each time the screen opens.
+ * Signed in, the list is the account's: prices are only meaningful fresh, so nothing is stored on
+ * the device. Signed out, the device keeps the list. Either way it is read again each time the
+ * screen opens.
  */
 export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { status: authStatus, user } = useAuth();
   const userId = authStatus === 'signedIn' ? (user?.id ?? null) : null;
-  const [loaded, setLoaded] = useState<Loaded>(() => empty(null));
+  const owner: Owner = authStatus === 'loading' ? undefined : userId;
+  const [loaded, setLoaded] = useState<Loaded>(() => empty(undefined));
   // Someone else's list is never shown, not even for the moment before theirs has loaded.
-  const current = loaded.userId === userId ? loaded : empty(userId);
+  const current = loaded.owner === owner ? loaded : empty(owner);
   /** Counts changes, to notice an answer that was read before one of them. */
   const changes = useRef(0);
 
   /** Applies only while the same person is signed in. */
   const update = useCallback(
     (change: (state: Loaded) => Loaded) =>
-      setLoaded((state) => (state.userId === userId ? change(state) : change(empty(userId)))),
-    [userId],
+      setLoaded((state) => (state.owner === owner ? change(state) : change(empty(owner)))),
+    [owner],
   );
 
-  const latestUser = useRef(userId);
+  const latestOwner = useRef(owner);
   useEffect(() => {
-    latestUser.current = userId;
-  }, [userId]);
+    latestOwner.current = owner;
+  }, [owner]);
 
   const refresh = useCallback(async () => {
-    if (!userId) return;
+    if (owner === undefined) return;
     update((state) => (state.status === 'error' ? { ...state, status: 'loading' } : state));
+    if (owner !== null) await moveGuestList();
     for (;;) {
       const before = changes.current;
       try {
-        const { items } = await watchApi.list();
-        if (latestUser.current !== userId) return;
+        if (owner === null) {
+          // What the device has is shown at once; the prices follow.
+          const saved = await guestList.saved();
+          if (latestOwner.current !== owner) return;
+          if (changes.current !== before) continue;
+          update((state) => (state.status === 'ready' ? state : { ...state, items: saved, status: 'ready' }));
+        }
+        const items = owner === null ? await guestList.refresh() : (await watchApi.list()).items;
+        if (latestOwner.current !== owner) return;
         if (changes.current !== before) continue;
         update((state) => ({ ...state, items, status: 'ready', stale: false }));
       } catch {
-        if (latestUser.current !== userId) return;
+        if (latestOwner.current !== owner) return;
         update((state) => (state.status === 'ready' ? { ...state, stale: true } : { ...state, status: 'error' }));
       }
       return;
     }
-  }, [userId, update]);
+  }, [owner, update]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the list of the person who just signed in
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the list of whoever uses the app now
     void refresh();
   }, [refresh]);
 
@@ -96,44 +124,49 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const watch = useCallback(
     async (productId: string) => {
+      if (owner === undefined) return false;
       try {
-        const { item } = await watchApi.add(productId);
-        if (latestUser.current === userId) replace(item);
+        const item = owner === null ? await guestList.add(productId) : (await watchApi.add(productId)).item;
+        if (!item) {
+          showMessage('Watch list', `You can watch up to ${MAX_WATCHES} products. Remove one first.`);
+          return false;
+        }
+        if (latestOwner.current === owner) replace(item);
         return true;
       } catch (err) {
         explain(err);
         return false;
       }
     },
-    [replace, userId],
+    [replace, owner],
   );
 
   const unwatch = useCallback(
     async (id: string) => {
       try {
-        await watchApi.remove(id);
-        if (latestUser.current !== userId) return;
+        await (owner === null ? guestList.remove(id) : watchApi.remove(id));
+        if (latestOwner.current !== owner) return;
         changes.current += 1;
         update((state) => ({ ...state, items: state.items.filter((i) => i.id !== id) }));
       } catch (err) {
         explain(err);
       }
     },
-    [update, userId],
+    [update, owner],
   );
 
   const setNotify = useCallback(
     async (id: string, notify: boolean) => {
       try {
         const { item } = await watchApi.setNotify(id, notify);
-        if (latestUser.current === userId) replace(item);
+        if (latestOwner.current === owner) replace(item);
         return true;
       } catch (err) {
         explain(err);
         return false;
       }
     },
-    [replace, userId],
+    [replace, owner],
   );
 
   const { items, status, stale } = current;

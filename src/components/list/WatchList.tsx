@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useWatchlist } from '../../context/WatchlistContext';
 import type { WatchItem } from '../../data/listData';
 import { useInterFonts } from '../../hooks/useInterFonts';
+import { confirmAction } from '../../services/feedback';
 import { enablePriceAlerts } from '../../services/push';
 import { colors, lists, radii, spacing } from '../../theme';
 import { bell } from '../home/homeIcons';
@@ -56,24 +57,26 @@ export const WatchList: React.FC<WatchListProps> = ({
   const toggleNotify = useCallback(
     (item: WatchItem) =>
       void run(item.id, async () => {
+        // Alerts go to an account; watching itself does not need one.
+        if (!signedIn) {
+          const agreed = await confirmAction(
+            'Get price drop alerts',
+            'Sign in and we can tell you when a price drops. Your watch list moves to your account.',
+            'Sign in',
+            'default',
+          );
+          if (agreed) onSignIn();
+          return;
+        }
         // The bell only turns on once this phone can really be notified.
         if (!item.notify && !(await enablePriceAlerts())) return;
         await setNotify(item.id, !item.notify);
       }),
-    [run, setNotify],
+    [run, setNotify, signedIn, onSignIn],
   );
   const remove = useCallback((item: WatchItem) => void run(item.id, () => unwatch(item.id)), [run, unwatch]);
 
-  const placeholder = !signedIn ? (
-    <View style={styles.gap}>
-      <CalloutCard
-        iconName="pricetag-outline"
-        title="Sign in to watch prices"
-        subtitle="We compare each product's price with the day you added it, and can tell you when it drops."
-      />
-      <Button label="Sign in" onPress={onSignIn} />
-    </View>
-  ) : status === 'loading' ? (
+  const placeholder = status === 'loading' ? (
     <ActivityIndicator size="large" color={colors.primary} style={styles.loading} accessibilityLabel="Loading your watch list" />
   ) : status === 'error' ? (
     <View style={styles.gap}>
@@ -94,7 +97,7 @@ export const WatchList: React.FC<WatchListProps> = ({
 
   return (
     <FlatList
-      data={signedIn ? items : []}
+      data={items}
       extraData={[busy, editing]}
       keyExtractor={(item) => item.id}
       showsVerticalScrollIndicator={false}
@@ -102,7 +105,7 @@ export const WatchList: React.FC<WatchListProps> = ({
       ListHeaderComponent={
         <>
           {header}
-          {signedIn && items.length > 0 ? (
+          {items.length > 0 ? (
             <View style={styles.banner}>
               <SvgXml xml={bell} />
               <Text style={[styles.bannerText, fonts.regular]}>{summary(items)}</Text>
@@ -123,7 +126,7 @@ export const WatchList: React.FC<WatchListProps> = ({
         />
       )}
       ListFooterComponent={
-        signedIn && status === 'ready' ? (
+        status === 'ready' ? (
           <View style={styles.footer}>
             <Button
               label={items.length > 0 ? 'Watch another product' : 'Find a product to watch'}
@@ -137,6 +140,13 @@ export const WatchList: React.FC<WatchListProps> = ({
             <ListNotice>
               Prices in CAD, compared with the day you added each product, at the same store chain. Check in store.
             </ListNotice>
+            {!signedIn && items.length > 0 ? (
+              <TouchableOpacity onPress={onSignIn} activeOpacity={0.7} style={styles.signIn} accessibilityRole="button">
+                <Text style={[styles.signInText, fonts.semiBold]}>
+                  This list is only on this device. Sign in to keep it and get price drop alerts.
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : undefined
       }
@@ -179,5 +189,14 @@ const styles = StyleSheet.create({
   footer: {
     gap: spacing.md,
     marginTop: spacing.md,
+  },
+  signIn: {
+    minHeight: lists.touch,
+    justifyContent: 'center',
+  },
+  signInText: {
+    fontSize: lists.type.small,
+    color: colors.primary,
+    textDecorationLine: 'underline',
   },
 });

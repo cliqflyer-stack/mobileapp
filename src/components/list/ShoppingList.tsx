@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo } from 'react';
+import { Feather } from '@expo/vector-icons';
 import { ActivityIndicator, SectionList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useShoppingList } from '../../context/ShoppingListContext';
-import { formatPrice, groupByStore, ListItem, listTotal, StoreGroup } from '../../data/listData';
+import { formatPrice, groupByStore, ListItem, ListTarget, listTotal, MY_LIST_KEY, StoreGroup } from '../../data/listData';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { colors, lists, radii, spacing } from '../../theme';
 import { Button } from '../ui/Button';
@@ -15,8 +16,10 @@ interface ShoppingListProps {
   signedIn: boolean;
   onSignIn: () => void;
   onOpenProduct: (flyerId: string, productId: string) => void;
+  /** Opens the field for typing an item into this group. */
+  onAddItem: (target: ListTarget) => void;
   /** Opens the store's current flyers, to circle more there. */
-  onAddFromStore: (merchantId: string, name: string) => void;
+  onOpenStore: (merchantId: string, name: string) => void;
   onBrowse: () => void;
 }
 
@@ -26,12 +29,16 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
   signedIn,
   onSignIn,
   onOpenProduct,
-  onAddFromStore,
+  onAddItem,
+  onOpenStore,
   onBrowse,
 }) => {
   const fonts = useInterFonts();
   const { items, status, stale, refresh, remove, setQuantity, setCompleted } = useShoppingList();
-  const sections = useMemo(() => groupByStore(items), [items]);
+  // While loading, or when that failed, only the message shows.
+  const ready = status === 'ready' || items.length > 0;
+  const sections = useMemo(() => (ready ? groupByStore(items) : []), [ready, items]);
+  const hasProducts = items.some((item) => item.source !== 'custom');
   const { totalCents, left } = listTotal(items);
 
   const open = useCallback(
@@ -62,7 +69,7 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
         <CalloutCard
           iconName="list-outline"
           title="Your list is empty"
-          subtitle="Open a flyer and tap a product to circle it. It shows up here."
+          subtitle="Tap Add Item to type one, or open a flyer and tap a product to circle it."
         />
         <Button label="Browse flyers" onPress={onBrowse} />
       </View>
@@ -71,25 +78,27 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
   const footer =
     items.length === 0 ? null : (
       <View style={styles.footer}>
-        <View
-          style={styles.total}
-          accessible
-          accessibilityLabel={`Estimated total ${formatPrice(totalCents)} Canadian dollars, before tax and deposits`}
-        >
-          <View style={styles.totalText}>
-            <Text style={[styles.totalTitle, fonts.bold]}>Estimated total</Text>
-            <Text style={[styles.totalNote, fonts.regular]}>CAD · Before tax & deposits</Text>
+        {hasProducts ? (
+          <View
+            style={styles.total}
+            accessible
+            accessibilityLabel={`Estimated total ${formatPrice(totalCents)} Canadian dollars, before tax and deposits`}
+          >
+            <View style={styles.totalText}>
+              <Text style={[styles.totalTitle, fonts.bold]}>Estimated total</Text>
+              <Text style={[styles.totalNote, fonts.regular]}>CAD · Before tax & deposits</Text>
+            </View>
+            <Text style={[styles.totalAmount, fonts.extraBold]} numberOfLines={1} adjustsFontSizeToFit>
+              {formatPrice(totalCents)}
+            </Text>
           </View>
-          <Text style={[styles.totalAmount, fonts.extraBold]} numberOfLines={1} adjustsFontSizeToFit>
-            {formatPrice(totalCents)}
-          </Text>
-        </View>
+        ) : null}
         {left > 0 ? (
           <ListNotice>
             {`${left} ${left === 1 ? 'item is' : 'items are'} not in the total: no price on the flyer, or no current offer.`}
           </ListNotice>
         ) : null}
-        <ListNotice>Prices come from the flyers and can change. Check in store.</ListNotice>
+        {hasProducts ? <ListNotice>Prices come from the flyers and can change. Check in store.</ListNotice> : null}
         {stale ? (
           <ListNotice icon="wifi-off">{"Couldn't refresh. Offers may be out of date."}</ListNotice>
         ) : null}
@@ -117,19 +126,34 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
       contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
       ListHeaderComponent={header}
       ListEmptyComponent={placeholder}
-      ListFooterComponent={footer ?? undefined}
+      ListFooterComponent={footer ?? (ready ? placeholder : undefined)}
       renderSectionHeader={({ section }) => (
         <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, fonts.semiBold]} accessibilityRole="header" numberOfLines={1}>
-            {section.merchantName}
-          </Text>
           {section.merchantId ? (
             <TouchableOpacity
-              onPress={() => onAddFromStore(section.merchantId!, section.merchantName)}
+              onPress={() => onOpenStore(section.merchantId!, section.merchantName)}
+              activeOpacity={0.7}
+              style={styles.store}
+              accessibilityRole="button"
+              accessibilityLabel={`${section.merchantName}, see flyers`}
+            >
+              <Text style={[styles.sectionTitle, fonts.semiBold]} numberOfLines={1}>
+                {section.merchantName}
+              </Text>
+              <Feather name="chevron-right" size={18} color={colors.textMutedDark} />
+            </TouchableOpacity>
+          ) : (
+            <Text style={[styles.sectionTitle, styles.grow, fonts.semiBold]} accessibilityRole="header" numberOfLines={1}>
+              {section.merchantName}
+            </Text>
+          )}
+          {section.merchantId || section.key === MY_LIST_KEY ? (
+            <TouchableOpacity
+              onPress={() => onAddItem({ merchantId: section.merchantId, merchantName: section.merchantName })}
               activeOpacity={0.7}
               style={styles.addItem}
               accessibilityRole="button"
-              accessibilityLabel={`Add item from ${section.merchantName}`}
+              accessibilityLabel={`Add item to ${section.merchantName}`}
             >
               <Text style={[styles.addItemText, fonts.semiBold]}>Add Item</Text>
             </TouchableOpacity>
@@ -171,8 +195,18 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     minHeight: lists.touch,
   },
-  sectionTitle: {
+  store: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minHeight: lists.touch,
+  },
+  grow: {
+    flex: 1,
+  },
+  sectionTitle: {
+    flexShrink: 1,
     fontSize: lists.type.section,
     color: colors.primaryDark,
   },

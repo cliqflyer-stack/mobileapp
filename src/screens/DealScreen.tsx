@@ -26,8 +26,6 @@ interface DealScreenProps {
   preview?: DealOffer;
   cityId?: string;
   onBack: () => void;
-  /** Watching a price needs an account. */
-  onSignIn: () => void;
   onOpenFlyer: (flyerId: string, productId: string) => void;
   onOpenMap: (storeId: string) => void;
 }
@@ -85,7 +83,6 @@ export const DealScreen: React.FC<DealScreenProps> = ({
   preview,
   cityId,
   onBack,
-  onSignIn,
   onOpenFlyer,
   onOpenMap,
 }) => {
@@ -192,7 +189,6 @@ export const DealScreen: React.FC<DealScreenProps> = ({
   const canSave = Boolean(watched) || priceCents !== null;
 
   const toggleSave = async () => {
-    if (!watches.signedIn) return onSignIn();
     setSaving(true);
     await (watched ? watches.unwatch(watched.id) : watches.watch(offer.productId));
     setSaving(false);

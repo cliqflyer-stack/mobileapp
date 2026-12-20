@@ -34,24 +34,70 @@ const ShoppingItemCardView: React.FC<ShoppingItemCardProps> = ({
   const lineTotal = priceCents === null ? null : formatPrice(priceCents * quantity);
   const last = quantity === 1;
 
+  const checkbox = (
+    <TouchableOpacity
+      onPress={() => onToggleDone(item)}
+      activeOpacity={0.7}
+      style={styles.checkTarget}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: completed }}
+      aria-checked={completed}
+      accessibilityLabel={`${name}, done`}
+    >
+      <View style={[styles.checkbox, completed && styles.checkboxDone]}>
+        {completed ? <Feather name="check" size={14} color={colors.textInverse} /> : null}
+      </View>
+    </TouchableOpacity>
+  );
+
+  const stepper = (
+    <View style={styles.stepper}>
+      <TouchableOpacity
+        onPress={() => (last ? onRemove(item) : onQuantity(item, quantity - 1))}
+        activeOpacity={0.6}
+        style={styles.step}
+        hitSlop={STEP_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={last ? `Remove ${name} from the list` : `One less ${name}`}
+      >
+        <Feather name={last ? 'trash-2' : 'minus'} size={14} color={colors.primaryDark} />
+      </TouchableOpacity>
+      <Text style={[styles.quantity, fonts.bold]} accessibilityLabel={`Quantity ${quantity}`}>
+        {quantity}
+      </Text>
+      <TouchableOpacity
+        onPress={() => onQuantity(item, quantity + 1)}
+        disabled={quantity >= MAX_QUANTITY}
+        activeOpacity={0.6}
+        style={[styles.step, quantity >= MAX_QUANTITY && styles.faded]}
+        hitSlop={STEP_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={`One more ${name}`}
+      >
+        <Feather name="plus" size={14} color={colors.primary} />
+      </TouchableOpacity>
+    </View>
+  );
+
+  // Typed in by the shopper: there is no picture, price or flyer to show.
+  if (item.source === 'custom') {
+    return (
+      <View style={[styles.card, styles.customCard]}>
+        {checkbox}
+        <Text style={[styles.name, styles.customName, fonts.semiBold, completed && styles.struck, completed && styles.faded]}>
+          {name}
+        </Text>
+        {stepper}
+      </View>
+    );
+  }
+
   return (
     <View style={styles.card}>
       {item.city ? <Text style={[styles.muted, fonts.regular]}>{item.city}</Text> : null}
 
       <View style={styles.main}>
-        <TouchableOpacity
-          onPress={() => onToggleDone(item)}
-          activeOpacity={0.7}
-          style={styles.checkTarget}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: completed }}
-          aria-checked={completed}
-          accessibilityLabel={`${name}, done`}
-        >
-          <View style={[styles.checkbox, completed && styles.checkboxDone]}>
-            {completed ? <Feather name="check" size={14} color={colors.textInverse} /> : null}
-          </View>
-        </TouchableOpacity>
+        {checkbox}
 
         <TouchableOpacity
           onPress={() => onOpen(item)}
@@ -86,32 +132,7 @@ const ShoppingItemCardView: React.FC<ShoppingItemCardProps> = ({
         <Text style={[styles.each, fonts.regular]} numberOfLines={1}>
           {priceCents === null ? 'No price on the flyer' : `${formatPrice(priceCents)} each ${currency}`}
         </Text>
-        <View style={styles.stepper}>
-          <TouchableOpacity
-            onPress={() => (last ? onRemove(item) : onQuantity(item, quantity - 1))}
-            activeOpacity={0.6}
-            style={styles.step}
-            hitSlop={STEP_SLOP}
-            accessibilityRole="button"
-            accessibilityLabel={last ? `Remove ${name} from the list` : `One less ${name}`}
-          >
-            <Feather name={last ? 'trash-2' : 'minus'} size={14} color={colors.primaryDark} />
-          </TouchableOpacity>
-          <Text style={[styles.quantity, fonts.bold]} accessibilityLabel={`Quantity ${quantity}`}>
-            {quantity}
-          </Text>
-          <TouchableOpacity
-            onPress={() => onQuantity(item, quantity + 1)}
-            disabled={quantity >= MAX_QUANTITY}
-            activeOpacity={0.6}
-            style={[styles.step, quantity >= MAX_QUANTITY && styles.faded]}
-            hitSlop={STEP_SLOP}
-            accessibilityRole="button"
-            accessibilityLabel={`One more ${name}`}
-          >
-            <Feather name="plus" size={14} color={colors.primary} />
-          </TouchableOpacity>
-        </View>
+        {stepper}
       </View>
     </View>
   );
@@ -129,6 +150,16 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderRadius: radii.lg,
     backgroundColor: colors.surfaceWhite,
+  },
+  customCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 0,
+    paddingVertical: spacing.md,
+  },
+  customName: {
+    flex: 1,
+    marginRight: spacing.md,
   },
   main: {
     flexDirection: 'row',

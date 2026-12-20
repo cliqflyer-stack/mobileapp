@@ -16,7 +16,7 @@ import {
   NativeScrollEvent,
 } from 'react-native';
 import { CachedImage } from '../ui/CachedImage';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import { Product, LegalLinks } from '../../data/flyerData';
 import { colors, radii } from '../../theme';
 import { Button } from '../ui/Button';
@@ -266,20 +266,6 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
           >
             <Feather name={inList ? 'check' : 'plus'} size={22} color={colors.primaryDark} />
           </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => onToggleWatch(displayProduct)}
-            disabled={watchBusy || !canWatch}
-            activeOpacity={0.7}
-            style={[styles.iconAction, watched && styles.iconActionOn, !canWatch && styles.iconActionOff]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              watched ? 'Stop watching the price' : canWatch ? 'Watch the price' : 'No price to watch'
-            }
-            accessibilityState={{ selected: watched, busy: watchBusy, disabled: watchBusy || !canWatch }}
-          >
-            <Ionicons name={watched ? 'eye' : 'eye-outline'} size={22} color={colors.primaryDark} />
-          </TouchableOpacity>
         </View>
 
         {/* Details: revealed when the sheet expands to 75% */}
@@ -318,6 +304,16 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
               <Text style={styles.fullDescription}>{displayProduct.description}</Text>
             </>
           )}
+
+          {/* Watch list: follows the product's price */}
+          <Button
+            label={watched ? 'Remove from watch list' : canWatch ? 'Add to watch list' : 'No price to watch'}
+            iconName={watched ? 'eye' : 'eye-outline'}
+            variant="outline"
+            loading={watchBusy}
+            disabled={!canWatch}
+            onPress={() => onToggleWatch(displayProduct)}
+          />
 
           <View style={styles.legalRow}>
             <TouchableOpacity
@@ -499,9 +495,6 @@ const styles = StyleSheet.create({
   iconActionOn: {
     borderColor: colors.accentLime,
     backgroundColor: colors.accentLime,
-  },
-  iconActionOff: {
-    opacity: 0.4,
   },
   detailsScroll: {
     flex: 1,

@@ -1,17 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Feather } from '@expo/vector-icons';
 import { SvgXml } from 'react-native-svg';
 import { bell } from '../components/home/homeIcons';
+import { AddItemBar } from '../components/list/AddItemBar';
 import { ListTab, ListTabs } from '../components/list/ListTabs';
 import { ShoppingList } from '../components/list/ShoppingList';
 import { WatchList } from '../components/list/WatchList';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { useTabBarClearance } from '../components/ui/FloatingTabBar';
+import { useTabBarOptions } from '../components/ui/TabBarHost';
 import { useShoppingList } from '../context/ShoppingListContext';
 import { useWatchlist } from '../context/WatchlistContext';
+import type { ListTarget } from '../data/listData';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { colors, lists, spacing } from '../theme';
 
@@ -21,7 +24,8 @@ interface ListScreenProps {
   onTabChange: (tab: ListTab) => void;
   onSignIn: () => void;
   onOpenProduct: (flyerId: string, productId: string) => void;
-  onAddFromStore: (merchantId: string, name: string) => void;
+  /** The store's current flyers. */
+  onOpenStore: (merchantId: string, name: string) => void;
   /** Explore, with the search field ready to type in. */
   onSearch: () => void;
   onBrowse: () => void;
@@ -33,7 +37,7 @@ export const ListScreen: React.FC<ListScreenProps> = ({
   onTabChange,
   onSignIn,
   onOpenProduct,
-  onAddFromStore,
+  onOpenStore,
   onSearch,
   onBrowse,
 }) => {
@@ -42,6 +46,11 @@ export const ListScreen: React.FC<ListScreenProps> = ({
   const { refresh: refreshList } = useShoppingList();
   const { refresh: refreshWatches, signedIn, items: watches } = useWatchlist();
   const [editing, setEditing] = useState(false);
+  /** Where a typed item goes; null while the field is closed. */
+  const [addTo, setAddTo] = useState<ListTarget | null>(null);
+  const closeAdd = useCallback(() => setAddTo(null), []);
+  const adding = tab === 'shopping' ? addTo : null;
+  useTabBarOptions({ hidden: adding !== null });
 
   // Offers begin and end while the app is open, so each visit asks again.
   useEffect(() => {
@@ -50,11 +59,12 @@ export const ListScreen: React.FC<ListScreenProps> = ({
 
   const changeTab = (next: ListTab) => {
     setEditing(false);
+    closeAdd();
     onTabChange(next);
   };
 
   const tabs = <ListTabs active={tab} onChange={changeTab} />;
-  const canEdit = signedIn && watches.length > 0;
+  const canEdit = watches.length > 0;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -65,7 +75,8 @@ export const ListScreen: React.FC<ListScreenProps> = ({
           signedIn={signedIn}
           onSignIn={onSignIn}
           onOpenProduct={onOpenProduct}
-          onAddFromStore={onAddFromStore}
+          onAddItem={setAddTo}
+          onOpenStore={onOpenStore}
           onBrowse={onBrowse}
           header={
             <>
@@ -142,6 +153,7 @@ export const ListScreen: React.FC<ListScreenProps> = ({
           }
         />
       )}
+      {adding ? <AddItemBar target={adding} onTargetChange={setAddTo} onClose={closeAdd} /> : null}
     </SafeAreaView>
   );
 };

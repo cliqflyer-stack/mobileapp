@@ -48,6 +48,8 @@ export interface FlyerProduct {
 export interface StoreFlyer {
   id: string;
   merchantId: string | null;
+  /** The store's category. Set on the flyer list, where the home page filters by it. */
+  categoryId?: string | null;
   storeName: string;
   storeLogoInitial: string;
   storeLogoBg: string;
