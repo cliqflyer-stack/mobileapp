@@ -1,18 +1,9 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ImageSourcePropType,
-  StyleProp,
-  TouchableOpacity,
-  ViewStyle,
-} from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { View, Text, ImageSourcePropType, StyleProp, TouchableOpacity, ViewStyle } from 'react-native';
 import { CachedImage } from './CachedImage';
-import { colors, radii, shadows, spacing } from '../../theme';
+import { createThemedStyles, radii, shadows, spacing, useTheme } from '../../theme';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import * as icons from '../home/homeIcons';
+import { Icon } from './Icon';
 
 export interface FlyerDeal {
   title: string;
@@ -56,6 +47,8 @@ export const FlyerCard: React.FC<FlyerCardProps> = ({
   onPress,
   style,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [internalFavorite, setInternalFavorite] = useState(false);
   const isFav = controlledFavorite !== undefined ? controlledFavorite : internalFavorite;
   const fonts = useInterFonts();
@@ -149,13 +142,13 @@ export const FlyerCard: React.FC<FlyerCardProps> = ({
         accessibilityState={{ selected: isFav }}
         accessibilityLabel={`Favorite ${storeName}`}
       >
-        <SvgXml xml={isFav ? icons.heartFilled : icons.heart} />
+        <Icon name="heart" filled={isFav} color={isFav ? colors.favourite : colors.iconOutline} />
       </TouchableOpacity>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   cardContainer: {
     backgroundColor: colors.surfaceWhite,
     borderRadius: radii.xl,
@@ -211,10 +204,10 @@ const styles = StyleSheet.create({
     fontSize: 9,
   },
   badgeTextLime: {
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   badgeTextDark: {
-    color: colors.accentLime,
+    color: colors.accentOnFill,
   },
   subtitleText: {
     fontSize: 11,
@@ -261,10 +254,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     maxWidth: 140,
     fontSize: 11,
-    color: colors.brandRed,
+    color: colors.dealChipText,
   },
   dealPrice: {
     fontSize: 11,
     color: colors.primaryDark,
   },
-});
+}));

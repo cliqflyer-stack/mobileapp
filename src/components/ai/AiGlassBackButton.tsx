@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
-import { StyleSheet, TouchableOpacity } from 'react-native';
+import { TouchableOpacity } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-import { aiHome, colors, radii } from '../../theme';
+import { createThemedStyles, aiHome, radii, useTheme } from '../../theme';
 
 const { touchTarget, backChevron } = aiHome;
 const centre = touchTarget / 2;
@@ -20,6 +20,8 @@ interface AiGlassBackButtonProps {
  * half, a bright rim and a soft shadow. Drawn with SVG so it looks the same on every platform.
  */
 export const AiGlassBackButton: React.FC<AiGlassBackButtonProps> = ({ onPress, accessibilityLabel }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const sheenId = `aiGlass${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
   return (
@@ -53,11 +55,11 @@ export const AiGlassBackButton: React.FC<AiGlassBackButtonProps> = ({ onPress, a
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   button: {
     width: touchTarget,
     height: touchTarget,
     borderRadius: radii.full,
     boxShadow: `0px 4px 12px ${colors.aiGlassShadow}`,
   },
-});
+}));

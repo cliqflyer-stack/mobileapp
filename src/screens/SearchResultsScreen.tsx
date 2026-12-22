@@ -1,21 +1,27 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
-import { Feather } from '@expo/vector-icons';
-import { SvgXml } from 'react-native-svg';
-import * as icons from '../components/home/homeIcons';
+import { ThemedStatusBar } from '../components/ui/ThemedStatusBar';
+import { Icon } from '../components/ui/Icon';
 import { FilterSheet, SortSheet } from '../components/search/DealFilterSheets';
 import { OfferCard } from '../components/search/OfferCard';
 import { Button } from '../components/ui/Button';
 import { CalloutCard } from '../components/ui/CalloutCard';
 import { useTabBarClearance } from '../components/ui/FloatingTabBar';
 import { useShoppingList } from '../context/ShoppingListContext';
-import { DealFilters, DealOffer, DealPage, NO_FILTERS, offerAsListItem, offerKey, SORT_LABELS } from '../data/dealData';
+import {
+  DealFilters,
+  DealOffer,
+  DealPage,
+  NO_FILTERS,
+  offerAsListItem,
+  offerKey,
+  SORT_LABELS,
+} from '../data/dealData';
 import { useDealSearch } from '../hooks/useDealSearch';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { useNearestStore } from '../hooks/useNearestStore';
-import { colors, radii, search as sizes, shadows, spacing } from '../theme';
+import { createThemedStyles, radii, search as sizes, shadows, spacing, useTheme, iconSizes } from '../theme';
 
 /** The results as they were when a deal was opened from them. Memory only, never stored. */
 export interface ResultsSession {
@@ -48,6 +54,8 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   onOpenDeal,
   onOpenFlyer,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const bottomSpace = useTabBarClearance() + spacing['2xl'];
   const list = useShoppingList();
@@ -118,7 +126,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <StatusBar style="dark" />
+      <ThemedStatusBar />
       <View style={styles.bar}>
         <TouchableOpacity
           onPress={onBack}
@@ -127,7 +135,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Feather name="chevron-left" size={24} color={colors.primaryDark} />
+          <Icon name="chevron-left" size={iconSizes.standard} color={colors.primaryDark} />
         </TouchableOpacity>
         <View style={styles.field}>
           <TouchableOpacity
@@ -137,7 +145,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Edit search, ${query}`}
           >
-            <SvgXml xml={icons.fieldSearch} />
+            <Icon name="search" />
             <Text style={[styles.query, fonts.regular]} numberOfLines={1}>
               {query}
             </Text>
@@ -149,7 +157,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Clear search"
           >
-            <Feather name="x" size={18} color={colors.primaryDark} />
+            <Icon name="x" size={iconSizes.control} color={colors.primaryDark} />
           </TouchableOpacity>
         </View>
       </View>
@@ -189,8 +197,8 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel={filterCount > 0 ? `Filter, ${filterCount} active` : 'Filter'}
               >
-                <Feather name="sliders" size={14} color={colors.primaryDark} />
-                <Text style={[styles.pillText, fonts.semiBold]}>
+                <Icon name="settings-2" size={iconSizes.small} color={filterCount > 0 ? colors.textOnLime : colors.primaryDark} />
+                <Text style={[styles.pillText, fonts.semiBold, filterCount > 0 && styles.pillTextOn]}>
                   {filterCount > 0 ? `Filter · ${filterCount}` : 'Filter'}
                 </Text>
               </TouchableOpacity>
@@ -202,9 +210,9 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel={`Sort by, currently ${SORT_LABELS[filters.sort]}`}
               >
-                <Feather name="repeat" size={14} color={colors.primaryDark} style={styles.sortIcon} />
+                <Icon name="arrow-down-up" size={iconSizes.small} color={colors.primaryDark} />
                 <Text style={[styles.pillText, fonts.semiBold]}>{SORT_LABELS[filters.sort]}</Text>
-                <Feather name="chevron-down" size={14} color={colors.primaryDark} />
+                <Icon name="chevron-down" size={iconSizes.small} color={colors.primaryDark} />
               </TouchableOpacity>
               {loading && page ? (
                 <ActivityIndicator color={colors.primary} accessibilityLabel="Updating deals" />
@@ -219,7 +227,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
         ListEmptyComponent={
           error ? (
             <View>
-              <CalloutCard iconName="cloud-offline-outline" title="Couldn't load deals" subtitle={error} />
+              <CalloutCard iconName="wifi-off" title="Couldn't load deals" subtitle={error} />
               <Button label="Try again" variant="secondary" onPress={retry} />
             </View>
           ) : loading ? (
@@ -231,7 +239,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           ) : filterCount > 0 ? (
             <View>
               <CalloutCard
-                iconName="options-outline"
+                iconName="settings-2"
                 title="No deals with these filters"
                 subtitle="Clear them to see every deal for this search."
               />
@@ -244,7 +252,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
           ) : (
             <View>
               <CalloutCard
-                iconName="search-outline"
+                iconName="search"
                 title="No deals this week"
                 subtitle="No current flyer has this. Try another name or a shorter search."
               />
@@ -286,11 +294,14 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   );
 };
 
-const Separator = () => <View style={styles.separator} />;
+const Separator = () => {
+                    const styles = useStyles();
+                    return <View style={styles.separator} />;
+                  };
 
 const PILL_SLOP = { top: 4, bottom: 4 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -364,12 +375,10 @@ const styles = StyleSheet.create({
     borderColor: colors.accentLime,
     backgroundColor: colors.accentLime,
   },
+  pillTextOn: { color: colors.textOnLime },
   pillText: {
     fontSize: sizes.type.small,
     color: colors.primaryDark,
-  },
-  sortIcon: {
-    transform: [{ rotate: '90deg' }],
   },
   title: {
     marginTop: spacing.md,
@@ -399,4 +408,4 @@ const styles = StyleSheet.create({
     fontSize: sizes.type.tiny,
     color: colors.textMutedDark,
   },
-});
+}));

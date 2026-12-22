@@ -1,230 +1,278 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { colors, radii, spacing } from '../theme';
+import { Text, View } from 'react-native';
+import { SettingsGroup } from '../components/settings/SettingsGroup';
+import { SettingsRow } from '../components/settings/SettingsRow';
 import { AppHeader, Button, FormMessage, ScreenWrapper } from '../components/ui';
+import { useTabBarClearance } from '../components/ui/FloatingTabBar';
 import { useAuth } from '../context/AuthContext';
+import { useSearchHistory } from '../context/SearchHistoryContext';
+import { useShoppingList } from '../context/ShoppingListContext';
+import { useInterFonts } from '../hooks/useInterFonts';
+import { confirmAction } from '../services/feedback';
+import { clearRecentSearches } from '../services/recentSearches';
+import { APP_VERSION, canEmailSupport, emailSupport } from '../services/support';
+import { createThemedStyles, radii, settings, spacing, useTheme } from '../theme';
 
 interface AccountScreenProps {
   cityName?: string;
   onChangeCity: () => void;
+  /** Opens the price drops. */
+  onBell: () => void;
   onSignIn: () => void;
   onCreateAccount: () => void;
+  onHelp: () => void;
+  onAbout: () => void;
+  onAppearance: () => void;
+  onDeleteAccount: () => void;
 }
 
-/** Asks before signing out. Alert.alert has no web implementation, so web uses confirm. */
-function confirmSignOut(): Promise<boolean> {
-  if (Platform.OS === 'web') {
-    return Promise.resolve(window.confirm('Sign out of Swippe on this device?'));
-  }
-  return new Promise((resolve) => {
-    Alert.alert(
-      'Sign out?',
-      'Your saved city stays on this device. Sign in again anytime to pick up where you left off.',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Sign out', style: 'destructive', onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
-  });
-}
+type Task = 'signOut' | 'searches' | 'list';
 
+/** Account & settings. Guests see everything that also works without an account. */
 export const AccountScreen: React.FC<AccountScreenProps> = ({
   cityName,
   onChangeCity,
+  onBell,
   onSignIn,
   onCreateAccount,
+  onHelp,
+  onAbout,
+  onAppearance,
+  onDeleteAccount,
 }) => {
+  const styles = useStyles();
+  const { scheme } = useTheme();
+  const fonts = useInterFonts();
+  const bottomSpace = useTabBarClearance();
   const { status, user, signOut, sessionExpired } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const searchHistory = useSearchHistory();
+  const { clearTyped } = useShoppingList();
+  const [busy, setBusy] = useState<Task | null>(null);
+  const [notice, setNotice] = useState<{ task: Task; tone: 'success' | 'error'; message: string } | null>(null);
 
-  const signedIn = status === 'signedIn' && user;
+  const signedIn = status === 'signedIn' && user !== null;
   const initial = (user?.name || user?.email || '?').trim().charAt(0).toUpperCase();
 
-  const onSignOutPress = async () => {
-    if (busy || !(await confirmSignOut())) return;
-    setError(null);
-    setBusy(true);
+  /** Runs one task at a time and shows how it went under its row. A null message says nothing. */
+  const run = async (task: Task, work: () => Promise<string | null>) => {
+    if (busy) return;
+    setNotice(null);
+    setBusy(task);
     try {
-      // The device is signed out first; the server-side revoke is best effort inside signOut.
-      await signOut();
-      setBusy(false);
+      const message = await work();
+      if (message) setNotice({ task, tone: 'success', message });
     } catch {
-      setError("We couldn't sign you out. Please try again.");
-      setBusy(false);
+      setNotice({ task, tone: 'error', message: 'Something went wrong. Please try again.' });
     }
+    setBusy(null);
   };
 
+  const askToSignOut = async () => {
+    const sure = await confirmAction(
+      'Log out?',
+      'Your saved city stays on this device. Sign in again anytime to pick up where you left off.',
+      'Log out',
+    );
+    if (!sure) return;
+    // The device is signed out first; the server-side revoke is best effort inside signOut.
+    await run('signOut', async () => {
+      await signOut();
+      return null;
+    });
+  };
+
+  const askToClearSearches = async () => {
+    const sure = await confirmAction(
+      'Clear search history?',
+      signedIn
+        ? 'This removes your recent searches from this phone and your SwippeAI history from all your devices.'
+        : 'This removes your recent searches and your SwippeAI history from this phone.',
+      'Clear',
+    );
+    if (!sure) return;
+    await run('searches', async () => {
+      await clearRecentSearches();
+      // When this fails, the history has already said so.
+      return (await searchHistory.clear()) ? 'Search history cleared.' : null;
+    });
+  };
+
+  const askToClearList = async () => {
+    const sure = await confirmAction(
+      'Clear shopping list history?',
+      'Swippe forgets the item names you typed before on this phone. Your current list stays.',
+      'Clear',
+    );
+    if (!sure) return;
+    await run('list', async () => {
+      await clearTyped();
+      return 'Shopping list history cleared.';
+    });
+  };
+
+  const noticeFor = (task: Task) =>
+    notice?.task === task ? <FormMessage tone={notice.tone} message={notice.message} style={styles.notice} /> : null;
+
   return (
-    <View style={styles.outer}>
-      <ScreenWrapper>
-        <AppHeader showLogo={false} title="ACCOUNT" rightAction="none" />
+    <ScreenWrapper contentContainerStyle={{ ...styles.content, paddingBottom: bottomSpace }}>
+      <AppHeader caption="Your preferences" onBellPress={onBell} />
 
-        {signedIn ? (
-          <>
-            <View style={styles.profileCard}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{initial}</Text>
-              </View>
-              <View style={styles.profileText}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {user.name || 'Swippe shopper'}
-                </Text>
-                <Text style={styles.email} numberOfLines={1}>
-                  {user.email}
-                </Text>
-              </View>
+      {signedIn ? (
+        <>
+          <View style={styles.profile} accessible>
+            <View style={styles.avatar}>
+              <Text style={[styles.avatarText, fonts.bold]}>{initial}</Text>
             </View>
-
-            <TouchableOpacity
-              style={styles.row}
-              onPress={onChangeCity}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={`Change location, currently ${cityName ?? 'not set'}`}
-            >
-              <Feather name="map-pin" size={20} color={colors.primaryDark} />
-              <View style={styles.rowText}>
-                <Text style={styles.rowTitle}>Location</Text>
-                <Text style={styles.rowSubtitle}>{cityName ?? 'Choose a city'}</Text>
-              </View>
-              <Feather name="chevron-right" size={20} color={colors.textMutedDark} />
-            </TouchableOpacity>
-
-            {error ? <FormMessage tone="error" message={error} style={styles.message} /> : null}
-
-            <Button
-              label="Sign out"
-              accessibilityLabel="Sign out of Swippe"
-              variant="outline"
-              iconName="log-out-outline"
-              loading={busy}
-              onPress={onSignOutPress}
-              style={styles.signOutButton}
-              textStyle={styles.signOutText}
-            />
-          </>
-        ) : (
-          <View style={styles.guestCard}>
-            {sessionExpired ? (
-              <FormMessage
-                tone="info"
-                message="Your session ended. Sign in again to get your lists and favourites back."
-              />
-            ) : null}
-            <Text style={styles.guestTitle}>You&apos;re browsing as a guest.</Text>
-            <Text style={styles.guestBody}>
-              Sign in to keep your favourite deals, shopping lists and clever finds together.
-            </Text>
-            <Button label="Sign in" variant="primary" onPress={onSignIn} style={styles.guestButton} />
-            <Button label="Create an account" variant="outline" onPress={onCreateAccount} />
+            <View style={styles.profileText}>
+              <Text style={[styles.name, fonts.semiBold]} numberOfLines={1}>
+                {user.name || 'Swippe shopper'}
+              </Text>
+              <Text style={[styles.email, fonts.regular]} numberOfLines={1}>
+                {user.email}
+              </Text>
+            </View>
           </View>
-        )}
+          <SettingsGroup title="My account">
+            <SettingsRow
+              icon="log-out"
+              title="Log out"
+              subtitle="Sign out of Swippe on this device"
+              danger="all"
+              busy={busy === 'signOut'}
+              onPress={() => void askToSignOut()}
+            />
+          </SettingsGroup>
+          {noticeFor('signOut')}
+        </>
+      ) : (
+        <View style={styles.guest}>
+          {sessionExpired ? (
+            <FormMessage
+              tone="info"
+              message="Your session ended. Sign in again to get your lists and favourites back."
+            />
+          ) : null}
+          <Text style={[styles.guestTitle, fonts.bold]} accessibilityRole="header">
+            You’re browsing as a guest
+          </Text>
+          <Text style={[styles.guestBody, fonts.regular]}>
+            Sign in to keep your shopping list, watch list and searches on all your devices.
+          </Text>
+          <Button label="Sign in" onPress={onSignIn} shape="card" />
+          <Button label="Create an account" variant="outline" onPress={onCreateAccount} shape="card" />
+        </View>
+      )}
 
-        <View style={styles.dockSpacer} />
-      </ScreenWrapper>
-    </View>
+      <SettingsGroup title="Location">
+        <SettingsRow
+          icon="map-pin"
+          title="Location"
+          subtitle={cityName ?? 'Choose a city'}
+          value="Change"
+          onPress={onChangeCity}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Appearance">
+        <SettingsRow
+          icon={scheme === 'dark' ? 'moon' : 'sun'}
+          title="Theme"
+          subtitle={scheme === 'dark' ? 'Dark' : 'Light'}
+          onPress={onAppearance}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Search history">
+        <SettingsRow
+          icon="search"
+          title="Clear search history"
+          subtitle="Remove your recent and SwippeAI searches"
+          danger="title"
+          busy={busy === 'searches'}
+          onPress={() => void askToClearSearches()}
+        />
+      </SettingsGroup>
+      {noticeFor('searches')}
+
+      <SettingsGroup title="Shopping list">
+        <SettingsRow
+          icon="list-checks"
+          title="Clear shopping list history"
+          subtitle="Forget the item names you typed before"
+          danger="title"
+          busy={busy === 'list'}
+          onPress={() => void askToClearList()}
+        />
+      </SettingsGroup>
+      {noticeFor('list')}
+
+      <SettingsGroup title="Contact">
+        <SettingsRow
+          icon="circle-help"
+          title="Help & support"
+          subtitle={canEmailSupport ? 'Quick answers, or email us' : 'Answers to common questions'}
+          onPress={onHelp}
+        />
+        {canEmailSupport ? (
+          <SettingsRow
+            icon="message-square"
+            title="Share your feedback"
+            subtitle="Tell us what you think"
+            role="link"
+            onPress={() => void emailSupport('Feedback about Swippe')}
+          />
+        ) : null}
+      </SettingsGroup>
+
+      {signedIn ? (
+        <SettingsGroup title="My data">
+          <SettingsRow
+            icon="trash-2"
+            title="Delete my account"
+            subtitle="Permanently remove your data"
+            danger="all"
+            onPress={onDeleteAccount}
+          />
+        </SettingsGroup>
+      ) : null}
+
+      <SettingsGroup title="About">
+        <SettingsRow title="Version" value={APP_VERSION} />
+        <SettingsRow title="Legal" onPress={onAbout} />
+      </SettingsGroup>
+    </ScreenWrapper>
   );
 };
 
-const styles = StyleSheet.create({
-  outer: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  profileCard: {
+const useStyles = createThemedStyles((colors) => ({
+  content: { paddingHorizontal: settings.gutter },
+  profile: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.lg,
-    backgroundColor: colors.surfaceWhite,
+    backgroundColor: colors.primary,
     borderRadius: radii.xl,
     padding: spacing.lg,
-    marginTop: spacing.lg,
   },
   avatar: {
-    width: 56,
-    height: 56,
+    width: settings.avatar,
+    height: settings.avatar,
     borderRadius: radii.full,
     backgroundColor: colors.accentLime,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.primaryDark,
-  },
-  profileText: {
-    flex: 1,
-  },
-  name: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.primaryDark,
-  },
-  email: {
-    fontSize: 13,
-    color: colors.textMutedDark,
-    marginTop: 2,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 56,
-    backgroundColor: colors.surfaceWhite,
-    borderRadius: radii.xl,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    marginTop: spacing.md,
-  },
-  rowText: {
-    flex: 1,
-  },
-  rowTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.primaryDark,
-  },
-  rowSubtitle: {
-    fontSize: 12,
-    color: colors.textMutedDark,
-    marginTop: 2,
-  },
-  message: {
-    marginTop: spacing.md,
-  },
-  signOutButton: {
-    marginTop: spacing.xl,
-    borderColor: colors.error,
-  },
-  signOutText: {
-    color: colors.error,
-  },
-  guestCard: {
-    backgroundColor: colors.surfaceWhite,
-    borderRadius: radii.xl,
-    padding: spacing.xl,
-    marginTop: spacing.lg,
-    gap: spacing.md,
-  },
-  guestTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.primaryDark,
-  },
+  avatarText: { fontSize: settings.type.section, color: colors.textOnLime },
+  profileText: { flex: 1, gap: 2 },
+  name: { fontSize: settings.type.name, color: colors.textInverse },
+  email: { fontSize: settings.type.small, color: colors.textInverse },
+  guest: { backgroundColor: colors.surfaceWhite, borderRadius: radii.xl, padding: spacing.xl, gap: spacing.sm },
+  guestTitle: { fontSize: settings.type.section, color: colors.primaryDark },
   guestBody: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: settings.type.body,
+    lineHeight: 19,
     color: colors.textSecondary,
     marginBottom: spacing.sm,
   },
-  guestButton: {
-    marginBottom: spacing.xs,
-  },
-  dockSpacer: {
-    height: 96,
-  },
-});
+  notice: { marginTop: spacing.md },
+}));

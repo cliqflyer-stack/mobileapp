@@ -1,8 +1,8 @@
 import React from 'react';
-import { StyleSheet, View, ViewStyle } from 'react-native';
+import { View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
-import { colors, spacing } from '../../theme';
+import { ThemedStatusBar } from './ThemedStatusBar';
+import { createThemedStyles, spacing } from '../../theme';
 import {
   KeyboardSafeScrollView,
   KeyboardSafeScrollViewProps,
@@ -28,9 +28,10 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
   header,
   scrollProps,
 }) => {
+  const styles = useStyles();
   return (
     <SafeAreaView style={[styles.safeArea, style]} edges={['top', 'left', 'right', 'bottom']}>
-      <StatusBar style="dark" />
+      <ThemedStatusBar />
       {header}
       {scrollable ? (
         <KeyboardSafeScrollView
@@ -54,7 +55,7 @@ export const ScreenWrapper: React.FC<ScreenWrapperProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -74,4 +75,4 @@ const styles = StyleSheet.create({
   homeIndicatorSpacer: {
     height: 16,
   },
-});
+}));

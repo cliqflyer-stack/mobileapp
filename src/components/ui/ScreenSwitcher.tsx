@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { colors, radii, spacing } from '../../theme';
+import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { createThemedStyles, radii, spacing } from '../../theme';
 
 export type ScreenId =
   | 'neighborhood'
@@ -10,6 +10,10 @@ export type ScreenId =
   | 'forgot_password'
   | 'reset_password'
   | 'account'
+  | 'help'
+  | 'about'
+  | 'appearance'
+  | 'delete_account'
   | 'explore'
   | 'store_flyer'
   | 'store'
@@ -46,6 +50,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
   currentScreen,
   onSelectScreen,
 }) => {
+  const styles = useStyles();
   const [collapsed, setCollapsed] = useState(false);
   const activeLabel = SCREENS.find((s) => s.id === currentScreen)?.label || currentScreen;
 
@@ -115,7 +120,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     paddingHorizontal: spacing.sm,
     paddingTop: spacing.xs,
@@ -139,7 +144,7 @@ const styles = StyleSheet.create({
   },
   titleDot: {
     fontSize: 8,
-    color: '#10B981', // Live green dot
+    color: colors.liveDot, // Live green dot
   },
   titleText: {
     fontSize: 11,
@@ -174,7 +179,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     borderWidth: 1,
     borderColor: colors.borderLight,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 3,
@@ -211,13 +216,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: colors.surfaceWhite,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: radii.full,
     borderWidth: 1,
     borderColor: colors.borderLight,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
     shadowRadius: 6,
@@ -230,7 +235,7 @@ const styles = StyleSheet.create({
   },
   collapsedDot: {
     fontSize: 8,
-    color: '#10B981',
+    color: colors.liveDot,
   },
   collapsedText: {
     fontSize: 11,
@@ -242,4 +247,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.primary,
   },
-});
+}));

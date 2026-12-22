@@ -1,17 +1,9 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ImageSourcePropType,
-  TouchableOpacity,
-} from 'react-native';
+import { View, Text, ImageSourcePropType, TouchableOpacity } from 'react-native';
 import { CachedImage } from './CachedImage';
-import { Feather } from '@expo/vector-icons';
-import { SvgXml } from 'react-native-svg';
-import { colors, radii, shadows, spacing } from '../../theme';
+import { Icon } from './Icon';
+import { createThemedStyles, radii, shadows, spacing, useTheme, iconSizes } from '../../theme';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import * as icons from '../home/homeIcons';
 
 export interface DealTicketProps {
   /** Omitted when the deal has no picture. */
@@ -35,6 +27,8 @@ export const DealTicket: React.FC<DealTicketProps> = ({
   onAdd,
   onPress,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [internalAdded, setInternalAdded] = useState(false);
   const isSelected = controlledAdded !== undefined ? controlledAdded : internalAdded;
   const fonts = useInterFonts();
@@ -66,7 +60,7 @@ export const DealTicket: React.FC<DealTicketProps> = ({
           {productImage ? (
             <CachedImage source={productImage} style={styles.productImage} contentFit="contain" />
           ) : (
-            <Feather name="tag" size={24} color={colors.textMuted} />
+            <Icon name="tag" size={24} color={colors.textMuted} />
           )}
         </View>
 
@@ -97,16 +91,16 @@ export const DealTicket: React.FC<DealTicketProps> = ({
         accessibilityState={{ selected: isSelected }}
       >
         {isSelected ? (
-          <Feather name="check-circle" size={22} color={colors.primary} />
+          <Icon name="circle-check" size={iconSizes.action} color={colors.primary} />
         ) : (
-          <SvgXml xml={icons.plusCircle} />
+          <Icon name="circle-plus" size={iconSizes.action} />
         )}
       </TouchableOpacity>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   cardContainer: {
     backgroundColor: colors.surfaceWhite,
     borderRadius: radii.xl,
@@ -187,4 +181,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

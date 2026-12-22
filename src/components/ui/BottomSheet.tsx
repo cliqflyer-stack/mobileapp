@@ -1,10 +1,19 @@
 import React from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from './Icon';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import { colors, radii, spacing } from '../../theme';
+import { createThemedStyles, radii, spacing, useTheme } from '../../theme';
 
 interface BottomSheetProps {
   visible: boolean;
@@ -16,6 +25,8 @@ interface BottomSheetProps {
 }
 
 const Sheet: React.FC<Omit<BottomSheetProps, 'visible'>> = ({ title, onClose, children, footer }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const insets = useSafeAreaInsets();
   return (
@@ -36,7 +47,7 @@ const Sheet: React.FC<Omit<BottomSheetProps, 'visible'>> = ({ title, onClose, ch
             accessibilityRole="button"
             accessibilityLabel={`Close ${title.toLowerCase()}`}
           >
-            <Feather name="x" size={20} color={colors.primaryDark} />
+            <Icon name="x" color={colors.primaryDark} />
           </TouchableOpacity>
         </View>
         <ScrollView style={styles.body}>{children}</ScrollView>
@@ -65,7 +76,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({ visible, onClose, ...r
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -104,4 +115,4 @@ const styles = StyleSheet.create({
   body: {
     flexGrow: 0,
   },
-});
+}));

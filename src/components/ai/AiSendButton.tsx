@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { aiHome, colors, radii } from '../../theme';
+import { TouchableOpacity, View } from 'react-native';
+import { createThemedStyles, aiHome, radii } from '../../theme';
 
 const { send, touchTarget } = aiHome;
 
@@ -11,7 +11,9 @@ interface AiSendButtonProps {
 }
 
 /** Send button of the AI search boxes: the white diamond of the wordmark on a lime disc. */
-export const AiSendButton: React.FC<AiSendButtonProps> = ({ onPress, disabled = false }) => (
+export const AiSendButton: React.FC<AiSendButtonProps> = ({ onPress, disabled = false }) => {
+                                                           const styles = useStyles();
+                                                           return (
   <TouchableOpacity
     style={styles.target}
     activeOpacity={0.7}
@@ -25,8 +27,9 @@ export const AiSendButton: React.FC<AiSendButtonProps> = ({ onPress, disabled = 
     </View>
   </TouchableOpacity>
 );
+                                                         };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   target: {
     width: touchTarget,
     height: touchTarget,
@@ -48,4 +51,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceWhite,
     transform: [{ rotate: '45deg' }],
   },
-});
+}));

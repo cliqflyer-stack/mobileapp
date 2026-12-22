@@ -1,10 +1,10 @@
 import React, { memo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { Icon } from '../ui/Icon';
 import { formatPrice, ListItem, MAX_QUANTITY, unitLabel } from '../../data/listData';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { resolveMediaUri } from '../../services/api';
-import { colors, lists, radii, spacing } from '../../theme';
+import { createThemedStyles, lists, radii, spacing, useTheme, iconSizes } from '../../theme';
 import { CachedImage } from '../ui/CachedImage';
 
 interface ShoppingItemCardProps {
@@ -24,6 +24,8 @@ const ShoppingItemCardView: React.FC<ShoppingItemCardProps> = ({
   onQuantity,
   onRemove,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const { name, quantity, completed, priceCents, currency } = item;
   const unit = unitLabel(item.unit);
@@ -45,7 +47,7 @@ const ShoppingItemCardView: React.FC<ShoppingItemCardProps> = ({
       accessibilityLabel={`${name}, done`}
     >
       <View style={[styles.checkbox, completed && styles.checkboxDone]}>
-        {completed ? <Feather name="check" size={14} color={colors.textInverse} /> : null}
+        {completed ? <Icon name="check" size={iconSizes.compact} color={colors.textInverse} /> : null}
       </View>
     </TouchableOpacity>
   );
@@ -60,7 +62,7 @@ const ShoppingItemCardView: React.FC<ShoppingItemCardProps> = ({
         accessibilityRole="button"
         accessibilityLabel={last ? `Remove ${name} from the list` : `One less ${name}`}
       >
-        <Feather name={last ? 'trash-2' : 'minus'} size={14} color={colors.primaryDark} />
+        <Icon name={last ? 'trash-2' : 'minus'} size={iconSizes.compact} color={colors.primaryDark} />
       </TouchableOpacity>
       <Text style={[styles.quantity, fonts.bold]} accessibilityLabel={`Quantity ${quantity}`}>
         {quantity}
@@ -74,7 +76,7 @@ const ShoppingItemCardView: React.FC<ShoppingItemCardProps> = ({
         accessibilityRole="button"
         accessibilityLabel={`One more ${name}`}
       >
-        <Feather name="plus" size={14} color={colors.primary} />
+        <Icon name="plus" size={iconSizes.compact} color={colors.primary} />
       </TouchableOpacity>
     </View>
   );
@@ -144,7 +146,7 @@ export const ShoppingItemCard = memo(ShoppingItemCardView);
 /** Grows the 32pt buttons to 44pt, upwards and downwards and away from the number. */
 const STEP_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     gap: spacing.sm,
     padding: spacing.lg,
@@ -254,4 +256,4 @@ const styles = StyleSheet.create({
     fontSize: lists.type.body,
     color: colors.primaryDark,
   },
-});
+}));

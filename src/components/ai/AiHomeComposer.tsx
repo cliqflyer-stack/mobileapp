@@ -10,15 +10,15 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { ThemedStatusBar } from '../ui/ThemedStatusBar';
 import Animated, { interpolate, SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SvgXml } from 'react-native-svg';
+import { ThemedSvgXml } from '../ui/ThemedSvgXml';
 import { useFonts } from 'expo-font';
 // Per-weight imports keep the other Inter faces out of the app bundle.
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
-import { aiHome, colors, fontFamilies, radii } from '../../theme';
+import { createThemedStyles, aiHome, fontFamilies, radii, useTheme } from '../../theme';
 import { AiHomeBackground } from './AiHomeBackground';
 import { mic } from './aiHomeSvgs';
 import { AiSendButton } from './AiSendButton';
@@ -73,6 +73,8 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
   suggestionsCovered,
   onInputFocus,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -104,7 +106,7 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
 
   return (
     <View style={styles.screen}>
-      <StatusBar style="dark" />
+      <ThemedStatusBar />
       <AiHomeBackground />
 
       <KeyboardSafeView>
@@ -162,7 +164,7 @@ export const AiHomeComposer: React.FC<AiHomeComposerProps> = ({
                   {isListening && <View style={styles.micListening} />}
                   {/* The View keeps the icon above the highlight on web, where absolute views paint last. */}
                   <View>
-                    <SvgXml xml={mic} width={composer.mic.width} height={composer.mic.height} />
+                    <ThemedSvgXml xml={mic} keepColors={isListening} width={composer.mic.width} height={composer.mic.height} />
                   </View>
                 </TouchableOpacity>
 
@@ -212,7 +214,7 @@ const { composer, chips, text, touchTarget, gutter } = aiHome;
 // Vertical padding that grows a 40pt chip into a 44pt touch target.
 const chipSlop = (touchTarget - chips.height) / 2;
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: {
     flex: 1,
     backgroundColor: colors.aiSkyBottom,
@@ -305,4 +307,4 @@ const styles = StyleSheet.create({
     color: colors.aiInk,
     textAlign: 'center',
   },
-});
+}));

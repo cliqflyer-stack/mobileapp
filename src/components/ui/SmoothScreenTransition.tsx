@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { colors } from '../../theme';
+import { createThemedStyles } from '../../theme';
 import { ScreenFocusContext } from './TabBarHost';
 
 export type TransitionDirection = 'forward' | 'back' | 'tab' | 'none';
@@ -50,6 +50,7 @@ export const SmoothScreenTransition: React.FC<SmoothScreenTransitionProps> = ({
   direction = 'forward',
   children,
 }) => {
+  const styles = useStyles();
   // The current layer always renders live `children`; only the outgoing layer is frozen.
   const [outgoing, setOutgoing] = useState<OutgoingLayer | null>(null);
 
@@ -182,7 +183,7 @@ export const SmoothScreenTransition: React.FC<SmoothScreenTransitionProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
     overflow: 'hidden',
@@ -198,4 +199,4 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.primaryDark,
   },
-});
+}));

@@ -102,8 +102,8 @@ Components are structured as typed functional components (`React.FC<Props>`) wit
 1. **Explicit TypeScript Interface**: Props defining visual variants, callbacks, and optional overrides.
 2. **Accessible Touch Targets**: Wrapping interactive elements with `TouchableOpacity` (or `Pressable`), `activeOpacity={0.7}`, and descriptive `accessibilityLabel`.
 3. **Compound/Composed Components**:
-   - [`AppHeader`](file:///Users/deepsoni/flip/src/components/ui/AppHeader.tsx): Multi-mode navigation header (Branded flip row, Back button, Notifications bell, More options, Centered title).
-   - [`Button`](file:///Users/deepsoni/flip/src/components/ui/Button.tsx): Variants (`primary`, `secondary`, `social`, `outline`, `text`, `iconOnly`).
+   - [`AppHeader`](src/components/ui/AppHeader.tsx): The shared headers (section 5).
+   - [`Button`](src/components/ui/Button.tsx): Variants (`primary`, `secondary`, `social`, `outline`, `danger`, `text`) and shapes (`pill`, `card`).
    - [`Input`](file:///Users/deepsoni/flip/src/components/ui/Input.tsx): Form inputs with floating labels, icons, error messages, and password toggles.
    - [`Badge`](file:///Users/deepsoni/flip/src/components/ui/Badge.tsx): Chips, squircles, and hero stickers (`Chip`, `IconBadge`, `HeroSticker`).
    - [`CalloutCard`](file:///Users/deepsoni/flip/src/components/ui/CalloutCard.tsx): Information callouts and feature hints.
@@ -121,7 +121,7 @@ Components are structured as typed functional components (`React.FC<Props>`) wit
 - **Core Framework**: React 19.3.0, React Native 0.88.0.
 - **Platform Runtime**: Expo SDK 58 (`expo: ~58.0.19`).
 - **Safe Area**: `react-native-safe-area-context` (`~5.10.1`).
-- **Icons**: `@expo/vector-icons` (`^15.0.2`).
+- **Icons**: `lucide-react-native` through the `Icon` component (section 5).
 - **Status Bar**: `expo-status-bar` (`~58.0.4`).
 - **Web Support**: `react-native-web` (`^0.21.4`).
 - **Bundler & Build Tool**: Metro via Expo CLI.
@@ -155,20 +155,45 @@ Components are structured as typed functional components (`React.FC<Props>`) wit
 
 ## 5. Icon System
 
-### Icon Library
-The application standardizes on `@expo/vector-icons`, primarily utilizing:
-- `Feather`: Clean geometric line icons (`search`, `map`, `bell`, `heart`, `plus-circle`, `check-circle`, `info`, `compass`, `user`, `arrow-left`, `chevron-down`).
-- `Ionicons`: Filled & brand icons (`sparkles`, `bookmark-outline`, social icons).
-- `MaterialCommunityIcons`: Specialized utility icons (`format-list-checks`, `history`).
+### One component
+Every icon goes through [`Icon`](src/components/ui/Icon.tsx), which draws [Lucide](https://lucide.dev), the set used in the Figma file:
 
-### Icon Sizing Guidelines
-| Context | Icon Size | Color Token |
+```tsx
+<Icon name="bell" />                                        // 20pt, primaryDark
+<Icon name="heart" filled={saved} color={saved ? colors.favourite : colors.primaryDark} />
+<Icon name="chevron-right" size={iconSizes.small} color={colors.textMutedDark} />
+```
+
+- To use a new icon, add it to the `ICONS` map in `Icon.tsx` with its own import (`lucide-react-native/icons/<name>`), so the whole set is not bundled.
+- Props that take an icon are typed `IconName`, never `string`.
+- Do not import `@expo/vector-icons` in screens. It is only used for the Facebook and Apple logos in `Button.tsx`; Google's mark is `googleMark.ts`.
+- Icons Lucide does not have stay as SVG: the SwippeAI tab mark, the AI emblem, the microphone and the list tick circle (`ListCountIcon`).
+- Figma layers called `arrow-left` / `arrow-right` are mostly drawn as chevrons. Follow the drawing: Back is always `chevron-left`.
+
+### Sizes (`iconSizes` in `src/theme/icons.ts`)
+| Token | Size | Use |
 | :--- | :--- | :--- |
-| Inline captions / info | 12px – 14px | `colors.textMutedDark` |
-| Form search / quick actions | 18px – 20px | `colors.primaryDark` / `colors.textMutedDark` |
-| Floating dock tabs | 20px | `colors.primary` (active) / `colors.textMutedDark` |
-| Primary buttons & action badges | 22px – 24px | `colors.textInverse` / `colors.primaryDark` |
-| Standalone badge icons | 48px badge, 22px icon | `colors.primaryDark` on `colors.accentLime` |
+| `inline` | 13 | Beside small print |
+| `compact` | 14 | Chips, steppers |
+| `small` | 16 | Trailing chevrons, small buttons |
+| `control` | 18 | Fields, pills |
+| `standard` | 20 | Headers, buttons, tabs, icon tiles (the default) |
+| `action` | 22 | Add actions on cards |
+| `header` | 24 | History and list buttons on AI screens and the store flyer |
+| `hero` | 32 | The one large icon of a screen |
+
+### Headers (`src/components/ui/AppHeader.tsx`)
+| Component | Layout | Screens |
+| :--- | :--- | :--- |
+| `AppHeader` | Logo, caption, optional bell; back link below | Sign-in screens, Account |
+| `TitleHeader` | Back, centred caption, one action | Search, Deal details, Watch list |
+| `BackLink` | Chevron and the name of the destination | Settings pages, store flyer, flyer lists |
+| `HeaderButton` | One icon in a 44pt target | Inside any header |
+
+The bell opens the Watch list, where price drops show. Use these instead of building a header in a screen.
+
+### Buttons (`src/components/ui/Button.tsx`)
+A 50pt pill by default; `shape="card"` is the 52pt squarer button of the settings pages. `showArrow` puts a chevron before the label on the button that moves a flow forward. `variant="danger"` is for deleting.
 
 ---
 

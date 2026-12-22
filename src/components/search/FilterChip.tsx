@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { Text, TouchableOpacity } from 'react-native';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, radii, search } from '../../theme';
+import { createThemedStyles, radii, search } from '../../theme';
 
 interface FilterChipProps {
   label: string;
@@ -14,6 +14,7 @@ interface FilterChipProps {
 
 /** The small lime pills of the search page, dark green when selected. */
 export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress, icon, accessibilityLabel }) => {
+  const styles = useStyles();
   const fonts = useInterFonts();
   return (
     <TouchableOpacity
@@ -35,7 +36,7 @@ export const FilterChip: React.FC<FilterChipProps> = ({ label, selected, onPress
 
 const SLOP = { top: 9, bottom: 9, left: 4, right: 4 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -53,9 +54,9 @@ const styles = StyleSheet.create({
   label: {
     flexShrink: 1,
     fontSize: search.type.tiny,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   labelSelected: {
     color: colors.textInverse,
   },
-});
+}));

@@ -1,21 +1,23 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Text, View } from 'react-native';
+import { Icon } from '../ui/Icon';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, lists, spacing } from '../../theme';
+import { createThemedStyles, lists, spacing, useTheme, iconSizes } from '../../theme';
 
 /** The small print under a list. */
 export const ListNotice: React.FC<{ children: string; icon?: 'info' | 'wifi-off' }> = ({ children, icon = 'info' }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   return (
     <View style={styles.row}>
-      <Feather name={icon} size={13} color={colors.textMutedDark} style={styles.icon} />
+      <Icon name={icon} size={iconSizes.inline} color={colors.textMutedDark} style={styles.icon} />
       <Text style={[styles.text, fonts.regular]}>{children}</Text>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -29,4 +31,4 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: colors.textMutedDark,
   },
-});
+}));

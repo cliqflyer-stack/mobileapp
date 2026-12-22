@@ -2,23 +2,24 @@ import React, { RefObject, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SvgXml } from 'react-native-svg';
+import { ThemedSvgXml } from './ThemedSvgXml';
 import { BlurView } from 'expo-blur';
-import { colors, radii, shadows, tabBarMotion } from '../../theme';
+import { createThemedStyles, radii, shadows, tabBarMotion, useTheme } from '../../theme';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import * as icons from './tabIcons';
+import { Icon, type IconName } from './Icon';
+import { swippeAi } from './tabIcons';
 
 export type TabKey = 'explore' | 'list' | 'ai' | 'account';
 
-const TABS: { key: TabKey; label: string; icon: string }[] = [
-  { key: 'explore', label: 'Explore', icon: icons.explore },
-  { key: 'list', label: 'List', icon: icons.list },
-  { key: 'ai', label: 'SwippeAI', icon: icons.swippeAi },
-  { key: 'account', label: 'Account', icon: icons.account },
+const TABS: { key: TabKey; label: string; icon: IconName | 'swippe-ai' }[] = [
+  { key: 'explore', label: 'Explore', icon: 'compass' },
+  { key: 'list', label: 'List', icon: 'list-checks' },
+  { key: 'ai', label: 'SwippeAI', icon: 'swippe-ai' },
+  { key: 'account', label: 'Account', icon: 'user-round' },
 ];
 
-/** Recolours an icon's strokes for the active and inactive states. */
+/** Recolours the SwippeAI mark's strokes for the active and inactive states. */
 const tint = (xml: string, color: string) => xml.replace(/stroke="#[0-9A-Fa-f]{6}"/g, `stroke="${color}"`);
 
 /** Figma 56:942 */
@@ -56,6 +57,8 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
   blurTarget,
   hidden = false,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const fonts = useInterFonts();
   const hasBackdropBlur = PLATFORM_CAN_BLUR && (Platform.OS !== 'android' || !!blurTarget);
@@ -134,7 +137,11 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
               accessibilityLabel={`${tab.label} tab`}
             >
               <View style={styles.iconBox}>
-                <SvgXml xml={tint(tab.icon, color)} />
+                {tab.icon === 'swippe-ai' ? (
+                  <ThemedSvgXml xml={tint(swippeAi, color)} />
+                ) : (
+                  <Icon name={tab.icon} size={ITEM.icon} color={color} />
+                )}
               </View>
               <Text
                 style={[styles.tabLabel, isActive ? fonts.bold : fonts.regular, { color }]}
@@ -153,7 +160,7 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   dockContainer: {
     position: 'absolute',
     left: 0,
@@ -222,4 +229,4 @@ const styles = StyleSheet.create({
     borderRadius: ITEM.markerHeight,
     backgroundColor: colors.accentLime,
   },
-});
+}));

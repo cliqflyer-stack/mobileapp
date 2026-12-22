@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { StyleSheet, View, Alert, Platform, BackHandler } from 'react-native';
+import { View, Alert, Platform, BackHandler } from 'react-native';
 import * as Linking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
@@ -11,6 +11,10 @@ import {
   ResetPasswordScreen,
   ExploreScreen,
   AccountScreen,
+  HelpScreen,
+  AboutScreen,
+  AppearanceScreen,
+  DeleteAccountScreen,
   StoreFlyerScreen,
   StoreScreen,
   WeeklyFlyersScreen,
@@ -30,7 +34,7 @@ import type { DealOffer } from './src/data/dealData';
 import { AnimatedSplash } from './src/components/splash/AnimatedSplash';
 import { backAction, currentScreen, initialNavState, navReducer } from './src/navigation/navReducer';
 import { useWebHistory } from './src/navigation/useWebHistory';
-import { colors } from './src/theme';
+import { createThemedStyles, ThemeProvider, useTheme } from './src/theme';
 import type { StoreRef } from './src/services/searchApi';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ShoppingListProvider } from './src/context/ShoppingListContext';
@@ -77,6 +81,16 @@ const TAB_FOR_SCREEN: Partial<Record<ScreenId, TabKey>> = {
 /** Tabs that mean the shopper has left SwippeAI, also when its screen is still behind them. */
 const LEAVES_AI: readonly ScreenId[] = ['explore', 'map', 'account'];
 
+/** What the sign-in screens call the screen they go back to. The others say "Back". */
+const BACK_LABELS: Partial<Record<ScreenId, string>> = {
+  explore: 'Home',
+  list: 'Your lists',
+  ai_history: 'Search history',
+  account: 'Account & settings',
+  sign_in_options: 'Sign-in options',
+  create_account: 'Create an account',
+};
+
 /** Screens the Explore tab leads home from. */
 const UNDER_EXPLORE: readonly ScreenId[] = [
   'store_flyer',
@@ -102,21 +116,25 @@ interface DealVisit {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <ShoppingListProvider>
-        <WatchlistProvider>
-          <FavoriteStoresProvider>
-            <SearchHistoryProvider>
-              <AppShell />
-            </SearchHistoryProvider>
-          </FavoriteStoresProvider>
-        </WatchlistProvider>
-      </ShoppingListProvider>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <ShoppingListProvider>
+          <WatchlistProvider>
+            <FavoriteStoresProvider>
+              <SearchHistoryProvider>
+                <AppShell />
+              </SearchHistoryProvider>
+            </FavoriteStoresProvider>
+          </WatchlistProvider>
+        </ShoppingListProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
 function AppShell() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { status: authStatus, user } = useAuth();
   const [ready, setReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
@@ -127,6 +145,8 @@ function AppShell() {
   // The flyer shown at each depth of the stack: the list can open one flyer on top of another.
   const [flyerVisits, setFlyerVisits] = useState<Readonly<Record<number, FlyerVisit>>>({});
   const [listTab, setListTab] = useState<ListTab>('shopping');
+  /** The Watch list was opened by the bell of the screen under it. */
+  const [fromBell, setFromBell] = useState(false);
   // The deal shown at each depth of the stack.
   const [dealVisits, setDealVisits] = useState<Readonly<Record<number, DealVisit>>>({});
   // The deal results, kept while something is open on top of them, so Back finds the list as it was.
@@ -274,9 +294,17 @@ function AppShell() {
 
   /** The list from a button on another screen: Back returns there. */
   const openList = () => {
+    setFromBell(false);
     setListTab('shopping');
     if (nav.stack.includes('list')) backTo('list');
     else push('list');
+  };
+
+  /** The bell on another screen: the Watch list, where price drops show. Back returns there. */
+  const openPriceDrops = () => {
+    setListTab('watch');
+    setFromBell(true);
+    push('list');
   };
 
   const openStore = (store: StoreRef) => {
@@ -307,6 +335,9 @@ function AppShell() {
   const leaveTab = () => (nav.stack.length > 1 ? back() : tab('explore'));
 
   const onTabPress = (pressed: TabKey) => {
+    // The bell only borrowed the List tab: next time it opens on the shopping list again.
+    if (fromBell && screen !== 'list') setListTab('shopping');
+    setFromBell(false);
     if (pressed === 'explore') {
       if (UNDER_EXPLORE.includes(screen)) backTo('explore');
       else if (screen !== 'explore') tab('explore');
@@ -315,12 +346,17 @@ function AppShell() {
     }
   };
 
+  /** The name of the screen under this one, for its back link. */
+  const previous = nav.stack[nav.stack.length - 2];
+  const backLabel = previous ? BACK_LABELS[previous] : undefined;
+
   const renderActiveScreen = (screenToRender: ScreenId) => {
     switch (screenToRender) {
       case 'neighborhood':
         return (
           <NeighborhoodScreen
             onBack={back}
+            backLabel={nav.stack.includes('account') ? 'Account & settings' : 'Back'}
             onExplore={(city) => {
               setSavedCity(city);
               back();
@@ -332,6 +368,7 @@ function AppShell() {
         return (
           <CreateAccountScreen
             onBack={back}
+            backLabel={backLabel}
             onSuccess={afterAuth}
             onNavigateToSignIn={() => replace('email_sign_in')}
           />
@@ -341,6 +378,7 @@ function AppShell() {
         return (
           <SignInOptionsScreen
             onBack={() => dispatch({ type: 'closeAuth' })}
+            backLabel={backLabel}
             onSuccess={afterAuth}
             onContinueWithEmail={() => push('email_sign_in')}
             onNotNow={() => dispatch({ type: 'closeAuth' })}
@@ -352,6 +390,7 @@ function AppShell() {
         return (
           <EmailSignInScreen
             onBack={back}
+            backLabel={backLabel}
             onSuccess={afterAuth}
             successNotice={resetDone ? 'Password updated. Sign in with your new password.' : null}
             onForgotPassword={() => push('forgot_password')}
@@ -382,7 +421,7 @@ function AppShell() {
           <ExploreScreen
             cityName={savedCity?.name}
             onLocationPress={() => push('neighborhood')}
-            onNotificationsPress={() => showFeedback('Notifications', 'No unread notifications')}
+            onNotificationsPress={openPriceDrops}
             onMapPress={() => {
               setMapStoreId(undefined);
               tab('map');
@@ -468,6 +507,7 @@ function AppShell() {
             flyerId={visit?.flyerId}
             focusProductId={visit?.productId ?? undefined}
             onOpenList={openList}
+            onSearch={() => openSearch('')}
             onBack={back}
           />
         );
@@ -477,7 +517,11 @@ function AppShell() {
         return (
           <ListScreen
             tab={listTab}
-            onTabChange={setListTab}
+            onTabChange={(next) => {
+              setFromBell(false);
+              setListTab(next);
+            }}
+            onLeaveWatchList={fromBell && nav.stack.length > 1 ? back : undefined}
             onSignIn={() => push('sign_in_options')}
             onOpenProduct={openFlyer}
             onOpenStore={(merchantId, name) => {
@@ -487,7 +531,7 @@ function AppShell() {
                 subtitle: 'Pick products from a current flyer',
                 initial: name.charAt(0).toUpperCase(),
                 logoBg: colors.primary,
-                logoColor: colors.textInverse,
+                logoColor: colors.textOnBrand,
               });
               push('store');
             }}
@@ -560,8 +604,33 @@ function AppShell() {
           <AccountScreen
             cityName={savedCity?.name}
             onChangeCity={() => push('neighborhood')}
+            onBell={openPriceDrops}
             onSignIn={() => push('sign_in_options')}
             onCreateAccount={() => push('create_account')}
+            onHelp={() => push('help')}
+            onAbout={() => push('about')}
+            onAppearance={() => push('appearance')}
+            onDeleteAccount={() => push('delete_account')}
+          />
+        );
+
+      case 'help':
+        return <HelpScreen onBack={() => backTo('account')} />;
+
+      case 'about':
+        return <AboutScreen onBack={() => backTo('account')} />;
+
+      case 'appearance':
+        return <AppearanceScreen onBack={() => backTo('account')} />;
+
+      case 'delete_account':
+        return (
+          <DeleteAccountScreen
+            onBack={() => backTo('account')}
+            onDeleted={() => {
+              backTo('account');
+              showFeedback('Account deleted', 'Your account and everything saved with it are gone.');
+            }}
           />
         );
 
@@ -590,10 +659,10 @@ function AppShell() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   outerContainer: {
     flex: 1,
-    backgroundColor: Platform.OS === 'web' ? '#ECEAE2' : colors.background,
+    backgroundColor: Platform.OS === 'web' ? colors.webBackdrop : colors.background,
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
@@ -604,7 +673,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: Platform.OS === 'web' ? 440 : undefined,
     backgroundColor: colors.background,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 18,
@@ -617,4 +686,4 @@ const styles = StyleSheet.create({
     // splash's directly, and the bar shows on top of the splash.
     zIndex: 0,
   },
-});
+}));

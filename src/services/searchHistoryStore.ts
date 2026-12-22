@@ -266,20 +266,23 @@ export function createSearchHistoryStore(
       });
     },
 
-    clear() {
+    /** Resolves false when the account could not be cleared; its searches are back by then. */
+    async clear(): Promise<boolean> {
       const before = local;
       const unsentBefore = [...unsent];
       local = [];
       unsent.clear();
       save();
       emit();
-      if (owner === null) return;
+      if (owner === null) return true;
       clearing += 1;
-      void request(async (isCurrent) => {
+      let cleared = true;
+      await request(async (isCurrent) => {
         try {
           await remote.clear();
         } catch (err) {
           if (!isCurrent()) return;
+          cleared = false;
           local = tidy([...local, ...before]);
           for (const id of unsentBefore) unsent.add(id);
           save();
@@ -289,6 +292,7 @@ export function createSearchHistoryStore(
           if (isCurrent()) clearing -= 1;
         }
       });
+      return cleared;
     },
   };
 }

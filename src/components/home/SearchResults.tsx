@@ -1,10 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { StoreFlyer } from '../../data/flyerData';
 import { searchFlyers } from '../../data/flyerSearch';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { CatalogResults, StoreRef } from '../../services/searchApi';
-import { colors, spacing } from '../../theme';
+import { createThemedStyles, spacing, useTheme } from '../../theme';
 import { Button } from '../ui/Button';
 import { CalloutCard } from '../ui/CalloutCard';
 import { ResultRow } from './ResultRow';
@@ -68,6 +68,8 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
   onOpenStore,
   onOpenDeal,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const found = failed ? fromLoadedFlyers(flyers, query) : results;
   const shown = found && {
@@ -95,7 +97,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
       {failed && (
         <>
           <CalloutCard
-            iconName="cloud-offline-outline"
+            iconName="wifi-off"
             title="Search is unavailable"
             subtitle={
               count > 0
@@ -111,7 +113,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
       )}
       {!loading && !failed && shown && count === 0 && (
         <CalloutCard
-          iconName="search-outline"
+          iconName="search"
           title="No matches"
           subtitle="Try another name, or ask SwippeAI."
         />
@@ -208,7 +210,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   list: {
     marginTop: spacing.lg,
     gap: spacing.lg,
@@ -225,4 +227,4 @@ const styles = StyleSheet.create({
     color: colors.textMutedDark,
     marginBottom: spacing.lg,
   },
-});
+}));

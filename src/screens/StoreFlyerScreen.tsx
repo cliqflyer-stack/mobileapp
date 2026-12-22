@@ -2,16 +2,15 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   TouchableOpacity,
-  Alert,
-  Platform,
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather, Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing } from '../theme';
+import { BackLink, HeaderButton } from '../components/ui/AppHeader';
+import { Icon } from '../components/ui/Icon';
+import { ListCountIcon } from '../components/ui/ListCountIcon';
+import { createThemedStyles, radii, spacing, useTheme } from '../theme';
 import { Button } from '../components/ui/Button';
 import { CalloutCard } from '../components/ui/CalloutCard';
 import { ScreenWrapper } from '../components/ui/ScreenWrapper';
@@ -34,6 +33,7 @@ interface StoreFlyerScreenProps {
   onBack: () => void;
   /** Opens the shopping list. */
   onOpenList: () => void;
+  onSearch: () => void;
   flyerId?: string;
   /** Product to zoom to and open once the flyer has loaded, when it has a hotspot on this flyer. */
   focusProductId?: string;
@@ -42,9 +42,12 @@ interface StoreFlyerScreenProps {
 export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
   onBack,
   onOpenList,
+  onSearch,
   flyerId,
   focusProductId,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   /** The hotspot whose details are open. The circles are the shopping list's. */
   const [activeId, setActiveId] = useState<string | null>(null);
   const list = useShoppingList();
@@ -92,28 +95,8 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
     setLoadAttempt((attempt) => attempt + 1);
   };
 
-  const showToast = (title: string, message: string) => {
-    if (Platform.OS === 'web') {
-      window.alert(`${title}: ${message}`);
-    } else {
-      Alert.alert(title, message);
-    }
-  };
-
   // Back to wherever the flyer was opened from: home or a search. The Explore tab goes home.
-  const backButton = (
-    <TouchableOpacity
-      onPress={onBack}
-      activeOpacity={0.7}
-      style={styles.backButton}
-      hitSlop={BACK_SLOP}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-    >
-      <Feather name="arrow-left" size={20} color={colors.primary} />
-      <Text style={styles.backLabel}>Back</Text>
-    </TouchableOpacity>
-  );
+  const backButton = <BackLink onPress={onBack} label="Back" />;
 
   if (!current) {
     return (
@@ -123,7 +106,7 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
           {couldNotLoad ? (
             <>
               <CalloutCard
-                iconName="newspaper-outline"
+                iconName="newspaper"
                 title="This flyer isn't available"
                 subtitle="It may have ended, or the connection dropped."
               />
@@ -202,56 +185,16 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
         <View style={styles.topNavRow}>
           {backButton}
 
-          {/* Right Action Icons (Heart, Search, List with count) */}
           <View style={styles.topActionsRow}>
-            {/* Heart Favorite Store */}
-            <TouchableOpacity
-              onPress={() => store && favoriteStores.toggle(store)}
-              activeOpacity={0.7}
-              style={styles.iconButton}
-              hitSlop={ICON_SLOP}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isStoreFavorite ? `Remove ${flyer.storeName} from favourites` : `Add ${flyer.storeName} to favourites`
-              }
-              accessibilityState={{ selected: isStoreFavorite }}
-            >
-              <Ionicons
-                name={isStoreFavorite ? 'heart' : 'heart-outline'}
-                size={20}
-                color={colors.brandRed}
-              />
-            </TouchableOpacity>
-
-            {/* Search */}
-            <TouchableOpacity
-              onPress={() => showToast('Search', 'Search flyer items')}
-              activeOpacity={0.7}
-              style={styles.iconButton}
-              accessibilityLabel="Search flyer"
-            >
-              <Feather name="search" size={20} color={colors.primaryDark} />
-            </TouchableOpacity>
-
-            {/* Shopping list with its item count */}
+            <HeaderButton icon="search" onPress={onSearch} accessibilityLabel="Search deals and stores" />
             <TouchableOpacity
               onPress={onOpenList}
               activeOpacity={0.7}
               style={styles.iconButton}
-              hitSlop={ICON_SLOP}
               accessibilityRole="button"
               accessibilityLabel={`Shopping list, ${listCount} ${listCount === 1 ? 'item' : 'items'}`}
             >
-              <View style={styles.notesIconWrapper}>
-                <Feather name="list" size={20} color={colors.primaryDark} />
-                {listCount > 0 ? (
-                  <View style={styles.notesBadge}>
-                    <Text style={styles.notesBadgeText} maxFontSizeMultiplier={1.2}>
-                      {listCount}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
+              <ListCountIcon count={listCount} />
             </TouchableOpacity>
           </View>
         </View>
@@ -276,6 +219,23 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
             <Text style={styles.flyerDateText}>{flyer.flyerDate}</Text>
             <Text style={styles.flyerDateText}>Prices in CAD and can change. Check in store.</Text>
           </View>
+
+          <TouchableOpacity
+            onPress={() => store && favoriteStores.toggle(store)}
+            activeOpacity={0.7}
+            style={[styles.iconButton, styles.favourite]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isStoreFavorite ? `Remove ${flyer.storeName} from favourites` : `Add ${flyer.storeName} to favourites`
+            }
+            accessibilityState={{ selected: isStoreFavorite }}
+          >
+            <Icon
+              name="heart"
+              filled={isStoreFavorite}
+              color={isStoreFavorite ? colors.favourite : colors.primaryDark}
+            />
+          </TouchableOpacity>
         </View>
 
         {/* Interactive Flyer Canvas: fills the rest of the screen */}
@@ -310,11 +270,7 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
   );
 };
 
-// Grows the back button to 44pt.
-const BACK_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
-const ICON_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
-
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   outerContainer: {
     flex: 1,
     backgroundColor: colors.background,
@@ -340,51 +296,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-  },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    paddingRight: 8,
-  },
-  backLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.primary,
+    paddingVertical: spacing.xs,
   },
   topActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: spacing.xs,
   },
   iconButton: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  notesIconWrapper: {
-    position: 'relative',
-  },
-  notesBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -6,
-    backgroundColor: colors.brandRed,
-    minWidth: 14,
-    height: 14,
-    paddingHorizontal: 3,
-    borderRadius: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notesBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 8,
-    fontWeight: '800',
-  },
+  // Lines the heart, not its touch area, up with the page margin.
+  favourite: { marginRight: -spacing.md },
   storeHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -409,8 +335,9 @@ const styles = StyleSheet.create({
   },
   storeNameRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    columnGap: spacing.sm,
   },
   storeNameText: {
     fontSize: 15,
@@ -426,7 +353,7 @@ const styles = StyleSheet.create({
   memberBadgeText: {
     fontSize: 9,
     fontWeight: '700',
-    color: colors.accentLime,
+    color: colors.accentOnFill,
   },
   flyerDateText: {
     fontSize: 11,
@@ -437,4 +364,4 @@ const styles = StyleSheet.create({
     flex: 1,
     marginHorizontal: -spacing.lg,
   },
-});
+}));

@@ -1,17 +1,16 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { useWatchlist } from '../../context/WatchlistContext';
 import type { WatchItem } from '../../data/listData';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { confirmAction } from '../../services/feedback';
 import { enablePriceAlerts } from '../../services/push';
-import { colors, lists, radii, spacing } from '../../theme';
-import { bell } from '../home/homeIcons';
+import { createThemedStyles, lists, radii, spacing, useTheme } from '../../theme';
 import { Button } from '../ui/Button';
 import { CalloutCard } from '../ui/CalloutCard';
 import { ListNotice } from './ListNotice';
 import { WatchCard } from './WatchCard';
+import { Icon } from '../ui/Icon';
 
 interface WatchListProps {
   header: React.ReactElement;
@@ -36,6 +35,8 @@ export const WatchList: React.FC<WatchListProps> = ({
   onOpenProduct,
   onFindProduct,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const { items, status, stale, signedIn, refresh, unwatch, setNotify } = useWatchlist();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -81,7 +82,7 @@ export const WatchList: React.FC<WatchListProps> = ({
   ) : status === 'error' ? (
     <View style={styles.gap}>
       <CalloutCard
-        iconName="cloud-offline-outline"
+        iconName="wifi-off"
         title="Couldn't load your watch list"
         subtitle="Check your connection and try again."
       />
@@ -89,9 +90,9 @@ export const WatchList: React.FC<WatchListProps> = ({
     </View>
   ) : (
     <CalloutCard
-      iconName="eye-outline"
+      iconName="heart"
       title="You're not watching anything yet"
-      subtitle="Open a product on a flyer and tap the eye to follow its price."
+      subtitle="Open a product on a flyer and tap the heart to follow its price."
     />
   );
 
@@ -107,7 +108,7 @@ export const WatchList: React.FC<WatchListProps> = ({
           {header}
           {items.length > 0 ? (
             <View style={styles.banner}>
-              <SvgXml xml={bell} />
+              <Icon name="bell" />
               <Text style={[styles.bannerText, fonts.regular]}>{summary(items)}</Text>
             </View>
           ) : null}
@@ -130,7 +131,7 @@ export const WatchList: React.FC<WatchListProps> = ({
           <View style={styles.footer}>
             <Button
               label={items.length > 0 ? 'Watch another product' : 'Find a product to watch'}
-              iconName="add"
+              iconName="plus"
               variant="secondary"
               onPress={onFindProduct}
             />
@@ -154,9 +155,12 @@ export const WatchList: React.FC<WatchListProps> = ({
   );
 };
 
-const Separator = () => <View style={styles.separator} />;
+const Separator = () => {
+                    const styles = useStyles();
+                    return <View style={styles.separator} />;
+                  };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   content: {
     flexGrow: 1,
     paddingHorizontal: lists.gutter,
@@ -199,4 +203,4 @@ const styles = StyleSheet.create({
     color: colors.primary,
     textDecorationLine: 'underline',
   },
-});
+}));

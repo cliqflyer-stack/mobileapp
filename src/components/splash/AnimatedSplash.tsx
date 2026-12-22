@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -10,7 +10,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Path } from 'react-native-svg';
 import * as SplashScreen from 'expo-splash-screen';
-import { colors, splashMotion } from '../../theme';
+import { createThemedStyles, splashMotion, useTheme } from '../../theme';
 import { DIAMOND_BOX, LOGO_VIEWBOX, THE_PATHS, WORDMARK_PATHS } from './logoPaths';
 import { SplashPattern } from './SplashPattern';
 
@@ -56,6 +56,8 @@ interface AnimatedSplashProps {
  * ready and the minimum time has passed, the screen dissolves to reveal the app.
  */
 export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinished }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   const [laidOut, setLaidOut] = useState(false);
   const [minElapsed, setMinElapsed] = useState(false);
@@ -162,7 +164,7 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
             <Path key={`w${i}`} d={d} fill={colors.brandInk} />
           ))}
           {THE_PATHS.map((d, i) => (
-            <Path key={`t${i}`} d={d} fill={colors.surfaceWhite} />
+            <Path key={`t${i}`} d={d} fill={colors.brandWhite} />
           ))}
         </Svg>
 
@@ -172,7 +174,7 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   root: {
     position: 'absolute',
     top: 0,
@@ -200,6 +202,6 @@ const styles = StyleSheet.create({
     width: SQUARE_SIDE,
     height: SQUARE_SIDE,
     borderRadius: SQUARE_SIDE * SQUARE_RADIUS_RATIO,
-    backgroundColor: colors.surfaceWhite,
+    backgroundColor: colors.brandWhite,
   },
-});
+}));

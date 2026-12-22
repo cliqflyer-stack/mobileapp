@@ -11,6 +11,8 @@ export interface StoreMapProps {
   userPoint: Point | null;
   /** The points to frame. The camera moves when these change. */
   focus: Point[];
+  /** How much of the map's top and bottom is covered by controls. The camera centres between them. */
+  insets: { top: number; bottom: number };
   onSelect: (id: string) => void;
   onDeselect: () => void;
 }

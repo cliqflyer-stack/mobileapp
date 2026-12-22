@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
-import { SvgXml } from 'react-native-svg';
-import * as icons from '../components/home/homeIcons';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import { HeaderButton, TitleHeader } from '../components/ui/AppHeader';
+import { Icon, type IconName } from '../components/ui/Icon';
 import { Button } from '../components/ui/Button';
 import { CachedImage } from '../components/ui/CachedImage';
 import { CalloutCard } from '../components/ui/CalloutCard';
@@ -17,7 +16,7 @@ import { useNearestStore } from '../hooks/useNearestStore';
 import { ApiError } from '../services/http';
 import { getDeal } from '../services/offersApi';
 import { shareDeal } from '../services/shareDeal';
-import { colors, radii, search as sizes, spacing } from '../theme';
+import { createThemedStyles, radii, search as sizes, spacing, useTheme, iconSizes } from '../theme';
 
 interface DealScreenProps {
   productId: string;
@@ -31,7 +30,7 @@ interface DealScreenProps {
 }
 
 interface InfoRowProps {
-  icon: React.ComponentProps<typeof Feather>['name'];
+  icon: IconName;
   title: string;
   detail: string;
   action?: string;
@@ -40,6 +39,8 @@ interface InfoRowProps {
 }
 
 const InfoRow: React.FC<InfoRowProps> = ({ icon, title, detail, action, onPress, accessibilityLabel }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   return (
     <TouchableOpacity
@@ -51,7 +52,7 @@ const InfoRow: React.FC<InfoRowProps> = ({ icon, title, detail, action, onPress,
       accessibilityLabel={accessibilityLabel ?? `${title}, ${detail}`}
     >
       <View style={styles.infoIcon}>
-        <Feather name={icon} size={18} color={colors.primaryDark} />
+        <Icon name={icon} size={iconSizes.control} color={colors.primaryDark} />
       </View>
       <View style={styles.infoText}>
         <Text style={[styles.infoTitle, fonts.semiBold]}>{title}</Text>
@@ -60,7 +61,7 @@ const InfoRow: React.FC<InfoRowProps> = ({ icon, title, detail, action, onPress,
       {action ? (
         <Text style={[styles.infoAction, fonts.semiBold]}>{action}</Text>
       ) : onPress ? (
-        <Feather name="chevron-right" size={16} color={colors.primary} />
+        <Icon name="chevron-right" size={iconSizes.small} color={colors.primary} />
       ) : null}
     </TouchableOpacity>
   );
@@ -86,6 +87,8 @@ export const DealScreen: React.FC<DealScreenProps> = ({
   onOpenFlyer,
   onOpenMap,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const list = useShoppingList();
   const watches = useWatchlist();
@@ -115,31 +118,21 @@ export const DealScreen: React.FC<DealScreenProps> = ({
   const offer: DealOffer | null = failure === 'gone' ? null : (details ?? preview ?? null);
 
   const header = (
-    <View style={styles.nav}>
-      <TouchableOpacity
-        onPress={onBack}
-        activeOpacity={0.7}
-        style={styles.navButton}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-      >
-        <Feather name="arrow-left" size={20} color={colors.primaryDark} />
-      </TouchableOpacity>
-      <Text style={[styles.eyebrow, fonts.semiBold]}>DEAL DETAILS</Text>
-      {offer ? (
-        <TouchableOpacity
-          onPress={() => void shareDeal(offer.productId, offer.name)}
-          activeOpacity={0.7}
-          style={styles.navButton}
-          accessibilityRole="button"
-          accessibilityLabel="Share deal"
-        >
-          <Ionicons name="share-outline" size={20} color={colors.primaryDark} />
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.navButton} />
-      )}
-    </View>
+    <TitleHeader
+      pinned
+      title="Deal details"
+      onBack={onBack}
+      right={
+        offer ? (
+          <HeaderButton
+            icon="share"
+            onPress={() => void shareDeal(offer.productId, offer.name)}
+            accessibilityLabel="Share deal"
+            edge="right"
+          />
+        ) : undefined
+      }
+    />
   );
 
   if (!offer) {
@@ -148,7 +141,7 @@ export const DealScreen: React.FC<DealScreenProps> = ({
         {failure === 'gone' ? (
           <>
             <CalloutCard
-              iconName="pricetag-outline"
+              iconName="tag"
               title="This deal isn't available"
               subtitle="Its flyer has been taken down."
             />
@@ -157,7 +150,7 @@ export const DealScreen: React.FC<DealScreenProps> = ({
         ) : failure ? (
           <>
             <CalloutCard
-              iconName="cloud-offline-outline"
+              iconName="wifi-off"
               title="Couldn't load this deal"
               subtitle="Check your connection and try again."
             />
@@ -216,12 +209,12 @@ export const DealScreen: React.FC<DealScreenProps> = ({
 
       {ended ? (
         <View style={styles.notice} accessibilityRole="alert">
-          <Feather name="clock" size={16} color={colors.primaryDark} />
+          <Icon name="clock" size={iconSizes.small} color={colors.textOnLime} />
           <Text style={[styles.noticeText, fonts.semiBold]}>This deal has ended. The price is no longer valid.</Text>
         </View>
       ) : failure ? (
         <TouchableOpacity onPress={retry} activeOpacity={0.7} style={styles.notice} accessibilityRole="button">
-          <Feather name="wifi-off" size={16} color={colors.primaryDark} />
+          <Icon name="wifi-off" size={iconSizes.small} color={colors.textOnLime} />
           <Text style={[styles.noticeText, fonts.semiBold]}>Some details couldn&apos;t load. Tap to try again.</Text>
         </TouchableOpacity>
       ) : null}
@@ -277,7 +270,7 @@ export const DealScreen: React.FC<DealScreenProps> = ({
           accessibilityLabel={place ? `${place.store.name}, ${place.store.address}. Show on the map` : undefined}
         />
         <InfoRow
-          icon="calendar"
+          icon="calendar-days"
           title={offer.validTo ? `${ended ? 'Ended' : 'Ends'} ${longDate(offer.validTo)}` : 'No end date given'}
           detail={`From the ${merchantName} flyer`}
           onPress={() => onOpenFlyer(offer.flyerId, offer.productId)}
@@ -301,8 +294,8 @@ export const DealScreen: React.FC<DealScreenProps> = ({
             <ActivityIndicator size="small" color={colors.primary} />
           ) : (
             <>
-              <Ionicons name={watched ? 'heart' : 'heart-outline'} size={16} color={colors.primaryDark} />
-              <Text style={[styles.saveText, fonts.semiBold]}>{watched ? 'Saved' : 'Save'}</Text>
+              <Icon name="heart" filled={Boolean(watched)} size={iconSizes.small} color={watched ? colors.textOnLime : colors.primaryDark} />
+              <Text style={[styles.saveText, fonts.semiBold, watched && styles.savedText]}>{watched ? 'Saved' : 'Save'}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -315,10 +308,10 @@ export const DealScreen: React.FC<DealScreenProps> = ({
           accessibilityLabel={inList ? 'On your list. Remove it' : 'Add to list'}
           accessibilityState={{ selected: inList, disabled: ended && !inList }}
         >
-          <Feather
+          <Icon
             name={inList ? 'check' : 'plus'}
-            size={18}
-            color={inList ? colors.primaryDark : colors.textInverse}
+            size={iconSizes.control}
+            color={inList ? colors.textOnLime : colors.textInverse}
           />
           <Text style={[styles.addText, fonts.semiBold, inList && styles.addedText]}>
             {inList ? 'On your list' : 'Add to list'}
@@ -327,7 +320,7 @@ export const DealScreen: React.FC<DealScreenProps> = ({
       </View>
 
       <View style={styles.note}>
-        <SvgXml xml={icons.info} />
+        <Icon name="info" size={iconSizes.inline} color={colors.textMutedDark} />
         <Text style={[styles.noteText, fonts.regular]}>
           Prices in CAD and can change. Check availability and price in store before you buy.
         </Text>
@@ -337,26 +330,9 @@ export const DealScreen: React.FC<DealScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   content: {
     paddingHorizontal: sizes.gutter,
-  },
-  nav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    // Lines the icons, not their touch areas, up with the page margin.
-    paddingHorizontal: sizes.gutter - spacing.md,
-  },
-  navButton: {
-    width: sizes.touch,
-    height: sizes.touch,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  eyebrow: {
-    fontSize: sizes.type.tiny,
-    color: colors.textMutedDark,
   },
   loading: {
     marginTop: spacing['5xl'],
@@ -389,7 +365,7 @@ const styles = StyleSheet.create({
   },
   saveTagText: {
     fontSize: sizes.type.tiny,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   notice: {
     flexDirection: 'row',
@@ -405,7 +381,7 @@ const styles = StyleSheet.create({
   noticeText: {
     flex: 1,
     fontSize: sizes.type.small,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   priceRow: {
     flexDirection: 'row',
@@ -521,6 +497,7 @@ const styles = StyleSheet.create({
     borderColor: colors.accentLime,
     backgroundColor: colors.accentLime,
   },
+  savedText: { color: colors.textOnLime },
   saveText: {
     fontSize: sizes.type.body,
     color: colors.primaryDark,
@@ -537,7 +514,7 @@ const styles = StyleSheet.create({
     color: colors.textInverse,
   },
   addedText: {
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   off: {
     opacity: 0.45,
@@ -557,4 +534,4 @@ const styles = StyleSheet.create({
   dockSpacer: {
     height: 80,
   },
-});
+}));

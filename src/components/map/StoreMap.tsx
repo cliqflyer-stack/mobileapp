@@ -3,7 +3,7 @@ import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-
 import { isRunningInExpoGo } from 'expo';
 import MapView, { Marker, PROVIDER_DEFAULT, PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import { ENV } from '../../config/env';
-import { colors, radii, spacing } from '../../theme';
+import { createThemedStyles, radii, spacing, useTheme } from '../../theme';
 import type { Point } from '../../services/location';
 import { PIN_HEIGHT, StorePin } from './StorePin';
 import { MIN_SPAN_DEGREES, PlacedStore, StoreMapProps, StoreMapRef } from './types';
@@ -55,9 +55,11 @@ const StoreMarker: React.FC<{ store: PlacedStore; selected: boolean; onSelect: (
 
 /** Apple Maps on iOS, Google Maps on Android. The web build uses StoreMap.web.tsx. */
 export const StoreMap = forwardRef<StoreMapRef, StoreMapProps>(function StoreMap(
-  { stores, selectedId, userPoint, focus, onSelect, onDeselect },
+  { stores, selectedId, userPoint, focus, insets, onSelect, onDeselect },
   ref,
 ) {
+  const styles = useStyles();
+  const { scheme } = useTheme();
   const map = useRef<MapView>(null);
   const [initialRegion] = useState(() => regionFor(focus));
   const region = useRef(initialRegion);
@@ -92,7 +94,12 @@ export const StoreMap = forwardRef<StoreMapRef, StoreMapProps>(function StoreMap
 
   if (MAP_UNAVAILABLE) {
     return (
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.list,
+          { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.lg },
+        ]}
+      >
         <Text style={styles.listNote}>The map isn&apos;t available in this version. Choose a store below.</Text>
         {stores.map((store) => (
           <TouchableOpacity
@@ -115,7 +122,9 @@ export const StoreMap = forwardRef<StoreMapRef, StoreMapProps>(function StoreMap
       ref={map}
       style={StyleSheet.absoluteFill}
       provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : PROVIDER_DEFAULT}
+      userInterfaceStyle={scheme}
       initialRegion={initialRegion}
+      mapPadding={{ top: insets.top, right: 0, bottom: insets.bottom, left: spacing.sm }}
       onRegionChangeComplete={(next) => {
         region.current = next;
       }}
@@ -136,10 +145,10 @@ export const StoreMap = forwardRef<StoreMapRef, StoreMapProps>(function StoreMap
   );
 });
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   list: { padding: spacing.lg, gap: spacing.sm },
   listNote: { fontSize: 12, color: colors.textMutedDark, marginBottom: spacing.xs },
   row: { minHeight: 44, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceWhite },
   rowName: { fontSize: 14, fontWeight: '700', color: colors.primaryDark },
   rowAddress: { fontSize: 12, color: colors.textMutedDark },
-});
+}));

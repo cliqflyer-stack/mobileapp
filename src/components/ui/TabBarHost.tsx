@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
-import { colors } from '../../theme';
+import { createThemedStyles } from '../../theme';
 import { FloatingTabBar, TabKey } from './FloatingTabBar';
 
 interface TabBarOptions {
@@ -49,6 +49,7 @@ interface TabBarHostProps {
  * can slide from tab to tab.
  */
 export const TabBarHost: React.FC<TabBarHostProps> = ({ activeTab, onTabPress, children }) => {
+  const styles = useStyles();
   const [options, setOptions] = useState<TabBarOptions | null>(null);
   // Remembered so the selection does not jump while the bar is leaving the screen.
   const [lastTab, setLastTab] = useState<TabKey>(activeTab ?? 'explore');
@@ -76,7 +77,7 @@ export const TabBarHost: React.FC<TabBarHostProps> = ({ activeTab, onTabPress, c
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   fill: {
     flex: 1,
   },
@@ -84,4 +85,4 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-});
+}));

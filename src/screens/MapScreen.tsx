@@ -5,14 +5,15 @@ import {
   Linking,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '../components/ui/Button';
+import { Icon, type IconName } from '../components/ui/Icon';
+import { MapHeaderFade } from '../components/map/MapHeaderFade';
 import { StoreDetailPreviewSheet } from '../components/map/StoreDetailPreviewSheet';
 import { StoreMap } from '../components/map/StoreMap';
 import type { PlacedStore, StoreMapRef } from '../components/map/types';
@@ -20,9 +21,10 @@ import { BrandLogo } from '../components/ui/BrandLogo';
 import { useTabBarClearance } from '../components/ui/FloatingTabBar';
 import { KeyboardSafeView } from '../components/ui/KeyboardSafeView';
 import { useTabBarOptions } from '../components/ui/TabBarHost';
+import { useInterFonts } from '../hooks/useInterFonts';
 import { getDevicePoint, Point } from '../services/location';
 import { distanceKm, formatDistance, getMapStores, MapStore } from '../services/mapStores';
-import { colors, radii, shadows, spacing } from '../theme';
+import { createThemedStyles, iconSizes, mapSizes, radii, shadows, spacing, useTheme } from '../theme';
 
 interface MapScreenProps {
   onBack: () => void;
@@ -54,7 +56,25 @@ function notify(title: string, message: string, openSettings = false) {
   );
 }
 
+/** A round white button over the map. */
+const MapControl: React.FC<{ icon: IconName; label: string; onPress: () => void }> = ({ icon, label, onPress }) => {
+  const styles = useStyles();
+  return (
+    <TouchableOpacity
+      style={styles.round}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Icon name={icon} />
+    </TouchableOpacity>
+  );
+};
+
 export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, onChangeCity, onOpenFlyer, initialStoreId }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [stores, setStores] = useState<MapStore[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -65,6 +85,13 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
   const [selectedId, setSelectedId] = useState<string | null>(initialStoreId ?? null);
   const mapRef = useRef<StoreMapRef>(null);
   const tabBarClearance = useTabBarClearance();
+  const fonts = useInterFonts();
+  // Close estimates until the first layout reports the real heights.
+  const safeTop = useSafeAreaInsets().top;
+  const [headerHeight, setHeaderHeight] = useState(
+    safeTop + spacing.xs + mapSizes.touch * 2 + mapSizes.headerGap + mapSizes.fieldHeight + spacing.lg,
+  );
+  const [cardHeight, setCardHeight] = useState<number>(mapSizes.flyer.height);
 
   useEffect(() => {
     let active = true;
@@ -138,6 +165,14 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
   const select = useCallback((id: string) => setSelectedId(id), []);
   const deselect = useCallback(() => setSelectedId(null), []);
 
+  // A store picked with the card's button is centred only once its sheet has taken its space.
+  const centerNext = useRef<Point | null>(null);
+  useEffect(() => {
+    if (!selectedId || !centerNext.current) return;
+    mapRef.current?.centerOn(centerNext.current);
+    centerNext.current = null;
+  }, [selectedId]);
+
   const locate = async () => {
     const result = await getDevicePoint({ ask: true }).catch(() => ({ status: 'unavailable' as const }));
     if (result.status === 'ok') {
@@ -165,39 +200,141 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
     setAttempt((n) => n + 1);
   };
 
-  const count = `${shown.length} ${shown.length === 1 ? 'store' : 'stores'}`;
+  const title =
+    stores?.length === 0
+      ? 'No stores on the map yet'
+      : shown.length === 0
+        ? 'No stores match'
+        : `${shown.length} ${shown.length === 1 ? 'store' : 'stores'} ${filter === NEARBY ? 'around you' : 'on the map'}`;
+
+  // What the map has to keep clear of.
+  const covered = {
+    top: headerHeight,
+    bottom: selected ? mapSizes.sheetRadius : tabBarClearance + spacing.md + cardHeight + spacing.sm,
+  };
 
   return (
     <View style={styles.screen}>
-      <SafeAreaView edges={['top']} style={styles.header}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity
-            onPress={onBack}
-            style={styles.back}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Feather name="arrow-left" size={20} color={colors.primaryDark} />
-          </TouchableOpacity>
+      {/* The map gives up room to the keyboard so the card over it stays reachable. */}
+      <KeyboardSafeView>
+        <View style={styles.canvas}>
+          {stores === null ? (
+            <View style={[styles.centre, { paddingTop: headerHeight }]}>
+              {failed ? (
+                <>
+                  <Text style={[styles.centreText, fonts.regular]}>
+                    We couldn&apos;t load stores. Check your connection.
+                  </Text>
+                  <Button label="Try again" variant="secondary" onPress={retry} />
+                </>
+              ) : (
+                <ActivityIndicator color={colors.primary} accessibilityLabel="Loading stores" />
+              )}
+            </View>
+          ) : (
+            <>
+              <StoreMap
+                ref={mapRef}
+                stores={shown}
+                selectedId={selectedId}
+                userPoint={userPoint}
+                focus={focus}
+                insets={covered}
+                onSelect={select}
+                onDeselect={deselect}
+              />
+              <View style={[styles.controls, { bottom: covered.bottom + spacing.sm }]}>
+                {selected ? null : (
+                  <>
+                    <MapControl icon="plus" label="Zoom in" onPress={() => mapRef.current?.zoomIn()} />
+                    <MapControl icon="minus" label="Zoom out" onPress={() => mapRef.current?.zoomOut()} />
+                  </>
+                )}
+                <MapControl icon="locate-fixed" label="Show my location" onPress={() => void locate()} />
+              </View>
+              {selected ? null : (
+                <View
+                  style={[styles.card, { bottom: tabBarClearance + spacing.md }]}
+                  onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}
+                >
+                  <View style={styles.cardRow}>
+                    <Icon name="store" size={iconSizes.control} />
+                    <Text style={[styles.cardTitle, fonts.bold]}>{title}</Text>
+                    {shown.length > 0 ? (
+                      <TouchableOpacity
+                        style={styles.cardAction}
+                        onPress={() => {
+                          centerNext.current = shown[0];
+                          select(shown[0].id);
+                        }}
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel={userPoint ? 'Nearest store' : 'Show a store'}
+                      >
+                        <Icon name="map-pin" size={iconSizes.compact} color={colors.primary} />
+                        <Text style={[styles.cardActionText, fonts.semiBold]}>
+                          {userPoint ? 'Nearest store' : 'Show a store'}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                  <Text style={[styles.cardHint, fonts.regular]}>
+                    {shown.length > 0
+                      ? 'Tap a store to peek at its flyer & deals.'
+                      : stores.length === 0
+                        ? 'New stores are added as they join.'
+                        : 'Try another name or filter.'}
+                  </Text>
+                </View>
+              )}
+            </>
+          )}
+        </View>
+
+        {selected ? (
+          <StoreDetailPreviewSheet
+            store={selected}
+            onClose={deselect}
+            onViewFlyer={onOpenFlyer}
+            onDirections={directions}
+          />
+        ) : null}
+      </KeyboardSafeView>
+
+      {/* After the map, so it is drawn over it; touches between its controls reach the map. */}
+      <SafeAreaView
+        edges={['top']}
+        style={styles.header}
+        pointerEvents="box-none"
+        onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
+      >
+        <MapHeaderFade />
+        <View style={styles.headerRow} pointerEvents="box-none">
+          <MapControl icon="chevron-left" label="Back" onPress={onBack} />
           <TouchableOpacity
             style={styles.titleWrap}
             onPress={onChangeCity}
+            activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel={cityName ? `Change location, currently ${cityName}` : 'Choose your location'}
           >
-            <Text style={styles.title}>Good finds nearby</Text>
+            <Text style={[styles.title, fonts.bold]} numberOfLines={1} adjustsFontSizeToFit>
+              Good finds nearby
+            </Text>
             <View style={styles.cityRow}>
-              <Text style={styles.city}>{(cityName ?? 'Choose location').toUpperCase()}</Text>
-              <Feather name="chevron-down" size={12} color={colors.textMutedDark} />
+              <Text style={[styles.city, fonts.semiBold]} numberOfLines={1}>
+                {(cityName ?? 'Choose location').toUpperCase()}
+              </Text>
+              <Icon name="chevron-down" size={iconSizes.inline} color={colors.primary} />
             </View>
           </TouchableOpacity>
-          <BrandLogo height={24} />
+          <BrandLogo height={mapSizes.logo} />
         </View>
 
         <View style={styles.searchBox}>
-          <Feather name="search" size={18} color={colors.textMutedDark} />
+          <Icon name="search" size={iconSizes.control} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, fonts.regular]}
             placeholder="Search stores"
             placeholderTextColor={colors.textMutedDark}
             value={query}
@@ -213,7 +350,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
-              <Feather name="x" size={16} color={colors.textMutedDark} />
+              <Icon name="x" size={iconSizes.small} color={colors.textMutedDark} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -230,189 +367,91 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
               <TouchableOpacity
                 key={name}
                 onPress={() => setFilter(name)}
-                style={[styles.chip, active && styles.chipActive]}
+                activeOpacity={0.7}
+                style={styles.chipTouch}
                 accessibilityRole="button"
+                accessibilityLabel={name}
                 accessibilityState={{ selected: active }}
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{name}</Text>
+                <View style={[styles.chip, active && styles.chipActive]}>
+                  <Text style={[styles.chipText, fonts.semiBold, active && styles.chipTextActive]}>{name}</Text>
+                </View>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
       </SafeAreaView>
-
-      {/* The map gives up room to the keyboard so the card under it stays reachable. */}
-      <KeyboardSafeView>
-        <View style={styles.canvas}>
-          {stores === null ? (
-            <View style={styles.centre}>
-              {failed ? (
-                <>
-                  <Text style={styles.centreText}>We couldn&apos;t load stores. Check your connection.</Text>
-                  <TouchableOpacity style={styles.pill} onPress={retry} accessibilityRole="button">
-                    <Text style={styles.pillText}>Try again</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
-                <ActivityIndicator color={colors.primary} accessibilityLabel="Loading stores" />
-              )}
-            </View>
-          ) : (
-            <>
-              <StoreMap
-                ref={mapRef}
-                stores={shown}
-                selectedId={selectedId}
-                userPoint={userPoint}
-                focus={focus}
-                onSelect={select}
-                onDeselect={deselect}
-              />
-              <View style={styles.controls}>
-                <TouchableOpacity
-                  style={styles.control}
-                  onPress={() => mapRef.current?.zoomIn()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Zoom in"
-                >
-                  <Feather name="plus" size={18} color={colors.primaryDark} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.control}
-                  onPress={() => mapRef.current?.zoomOut()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Zoom out"
-                >
-                  <Feather name="minus" size={18} color={colors.primaryDark} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.control}
-                  onPress={locate}
-                  accessibilityRole="button"
-                  accessibilityLabel="Show my location"
-                >
-                  <Ionicons name="locate" size={18} color={colors.primary} />
-                </TouchableOpacity>
-              </View>
-            </>
-          )}
-        </View>
-
-        {selected ? (
-          <StoreDetailPreviewSheet
-            store={selected}
-            onClose={deselect}
-            onViewFlyer={onOpenFlyer}
-            onDirections={directions}
-          />
-        ) : stores !== null ? (
-          <View style={[styles.summary, { paddingBottom: tabBarClearance + spacing.sm }]}>
-            <View style={styles.summaryText}>
-              <Text style={styles.summaryTitle}>
-                {stores.length === 0 ? 'No stores on the map yet' : shown.length === 0 ? 'No stores match' : count}
-              </Text>
-              <Text style={styles.summarySubtitle}>
-                {shown.length > 0 ? 'Tap a store to see its flyer' : 'New stores are added as they join'}
-              </Text>
-            </View>
-            {shown.length > 0 ? (
-              <TouchableOpacity
-                style={styles.pill}
-                onPress={() => {
-                  select(shown[0].id);
-                  mapRef.current?.centerOn(shown[0]);
-                }}
-                accessibilityRole="button"
-              >
-                <Text style={styles.pillText}>{userPoint ? 'Nearest store' : 'Show a store'}</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        ) : null}
-      </KeyboardSafeView>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    backgroundColor: colors.surfaceWhite,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-  },
+  header: { position: 'absolute', top: 0, left: 0, right: 0 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    gap: spacing.md,
+    paddingHorizontal: mapSizes.gutter,
+    paddingTop: spacing.xs,
   },
-  back: {
-    width: 44,
-    height: 44,
+  round: {
+    width: mapSizes.touch,
+    height: mapSizes.touch,
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.borderSubtle,
+    backgroundColor: colors.surfaceWhite,
+    ...shadows.card,
   },
-  titleWrap: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 16, fontWeight: '800', color: colors.primaryDark },
+  titleWrap: { flex: 1, minHeight: mapSizes.touch, justifyContent: 'center' },
+  title: { fontSize: mapSizes.type.title, letterSpacing: -0.5, color: colors.primaryDark },
   cityRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  city: { fontSize: 10, fontWeight: '700', color: colors.textMutedDark },
+  city: { flexShrink: 1, fontSize: mapSizes.type.small, color: colors.primary },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    height: 44,
-    marginHorizontal: spacing.lg,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.borderSubtle,
-  },
-  searchInput: { flex: 1, fontSize: 14, color: colors.textDark, paddingVertical: 0 },
-  chips: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.sm },
-  chip: {
-    minHeight: 44,
-    justifyContent: 'center',
+    gap: spacing.md,
+    height: mapSizes.fieldHeight,
+    marginTop: mapSizes.headerGap,
+    marginHorizontal: mapSizes.gutter,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.full,
-    backgroundColor: colors.borderSubtle,
-  },
-  chipActive: { backgroundColor: colors.primary },
-  chipText: { fontSize: 12, fontWeight: '700', color: colors.primaryDark },
-  chipTextActive: { color: colors.accentLime },
-  canvas: { flex: 1, overflow: 'hidden', backgroundColor: colors.sageContainer },
-  centre: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
-  centreText: { fontSize: 13, textAlign: 'center', color: colors.textSecondary },
-  controls: {
-    position: 'absolute',
-    right: spacing.lg,
-    top: spacing.lg,
     borderRadius: radii.md,
     backgroundColor: colors.surfaceWhite,
     ...shadows.card,
   },
-  control: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  summary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.md,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
+  searchInput: { flex: 1, fontSize: mapSizes.type.field, color: colors.textDark, paddingVertical: 0 },
+  // The pills are 32pt high in a 44pt touch area; the rest of the 14pt gap is this padding.
+  chips: { paddingHorizontal: mapSizes.gutter, paddingVertical: spacing.sm, gap: spacing.sm },
+  chipTouch: { minHeight: mapSizes.touch, justifyContent: 'center' },
+  chip: {
+    minHeight: mapSizes.chipHeight,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.full,
     backgroundColor: colors.surfaceWhite,
   },
-  summaryText: { flex: 1 },
-  summaryTitle: { fontSize: 14, fontWeight: '700', color: colors.primaryDark },
-  summarySubtitle: { fontSize: 12, color: colors.textMutedDark },
-  pill: {
-    minHeight: 44,
-    justifyContent: 'center',
+  chipActive: { backgroundColor: colors.primary },
+  chipText: { fontSize: mapSizes.type.small, color: colors.primaryDark },
+  chipTextActive: { color: colors.textInverse },
+  canvas: { flex: 1, overflow: 'hidden', backgroundColor: colors.sageContainer },
+  centre: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
+  centreText: { fontSize: mapSizes.type.field, textAlign: 'center', color: colors.textSecondary },
+  controls: { position: 'absolute', right: mapSizes.gutter, gap: mapSizes.controlGap },
+  card: {
+    position: 'absolute',
+    left: mapSizes.gutter,
+    right: mapSizes.gutter,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.full,
-    backgroundColor: colors.primaryTint,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.lg,
+    borderRadius: mapSizes.cardRadius,
+    backgroundColor: colors.background,
+    ...shadows.card,
   },
-  pillText: { fontSize: 12, fontWeight: '700', color: colors.primary },
-});
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: mapSizes.touch },
+  cardTitle: { flex: 1, fontSize: mapSizes.type.card, color: colors.primaryDark },
+  cardAction: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: mapSizes.touch },
+  cardActionText: { fontSize: mapSizes.type.small, color: colors.primary },
+  cardHint: { fontSize: mapSizes.type.body, color: colors.textSecondary },
+}));

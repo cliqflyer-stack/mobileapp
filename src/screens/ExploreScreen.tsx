@@ -20,8 +20,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { SvgXml } from 'react-native-svg';
-import { colors, radii, spacing } from '../theme';
+import { createThemedStyles, radii, spacing, useTheme, iconSizes } from '../theme';
 import {
   ScreenWrapper,
   FlyerCard,
@@ -31,7 +30,6 @@ import {
   Button,
 } from '../components/ui';
 import { FlyerCarousel } from '../components/home/FlyerCarousel';
-import * as icons from '../components/home/homeIcons';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { favoriteFromFlyer, useFavoriteStores } from '../context/FavoriteStoresContext';
@@ -44,6 +42,7 @@ import {
   DynamicDeal,
 } from '../services/api';
 import { StoreFlyer } from '../data/flyerData';
+import { Icon } from '../components/ui/Icon';
 
 interface ExploreScreenProps {
   onLocationPress?: () => void;
@@ -82,6 +81,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   onDealPress,
   onSeeAllFlyers,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   /** The tapped chip, null until one is tapped. */
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -250,7 +251,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   <Text style={[styles.locationText, fonts.semiBold]} numberOfLines={1}>
                     {(cityName ?? 'Choose location').toUpperCase()}
                   </Text>
-                  <SvgXml xml={icons.chevronDown} />
+                  <Icon name="chevron-down" size={iconSizes.inline} color={colors.textMutedDark} />
                 </TouchableOpacity>
 
                 {/* Only when the search field has scrolled out of sight */}
@@ -269,7 +270,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                     accessibilityRole="button"
                     accessibilityLabel="Search"
                   >
-                    <SvgXml xml={icons.headerSearch} />
+                    <Icon name="search" />
                   </TouchableOpacity>
                 </Animated.View>
 
@@ -278,9 +279,9 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   activeOpacity={0.7}
                   style={styles.headerButton}
                   accessibilityRole="button"
-                  accessibilityLabel="Notifications"
+                  accessibilityLabel="Price drops"
                 >
-                  <SvgXml xml={icons.bell} />
+                  <Icon name="bell" />
                 </TouchableOpacity>
               </View>
             </View>
@@ -298,7 +299,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               accessibilityRole="search"
               accessibilityLabel="Search stores, flyers and products"
             >
-              <SvgXml xml={icons.fieldSearch} />
+              <Icon name="search" />
               <Text style={[styles.searchPlaceholder, fonts.regular]} numberOfLines={1}>
                 Search stores, flyers &amp; products
               </Text>
@@ -311,7 +312,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               accessibilityRole="button"
               accessibilityLabel="View map"
             >
-              <SvgXml xml={icons.map} />
+              <Icon name="map" size={iconSizes.control} />
               <Text style={[styles.quickActionLabel, fonts.bold]}>Map</Text>
             </TouchableOpacity>
           </Animated.View>
@@ -406,7 +407,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           {couldNotLoad ? (
             <>
               <CalloutCard
-                iconName="cloud-offline-outline"
+                iconName="wifi-off"
                 title="Couldn't load flyers"
                 subtitle="Check your connection and try again."
               />
@@ -414,13 +415,13 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
             </>
           ) : hasNoFlyers ? (
             <CalloutCard
-              iconName="newspaper-outline"
+              iconName="newspaper"
               title="No flyers this week"
               subtitle="New flyers show up here as stores publish them."
             />
           ) : noneInCategory ? (
             <CalloutCard
-              iconName="newspaper-outline"
+              iconName="newspaper"
               title={`Nothing in ${activeCategory?.name} this week`}
               subtitle="Pick another category to see more flyers."
             />
@@ -481,7 +482,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
               {deals.length === 0 && (
                 <CalloutCard
-                  iconName="pricetag-outline"
+                  iconName="tag"
                   title="No deals right now"
                   subtitle="Browse the stores around you on the map."
                   style={styles.noDeals}
@@ -505,7 +506,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
           {(dynamicFlyers.length > 0 || deals.length > 0) && (
             <View style={styles.priceNote}>
-              <SvgXml xml={icons.info} />
+              <Icon name="info" size={iconSizes.inline} color={colors.textMutedDark} />
               <Text style={[styles.priceNoteText, fonts.regular]}>
                 Prices in CAD and can change. Check in store before you buy.
               </Text>
@@ -525,7 +526,7 @@ const CHIP_SLOP = { top: 10, bottom: 10, left: 4, right: 4 };
 const LINK_SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
 const LOCATION_SLOP = { top: 14, bottom: 14, left: 8, right: 4 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   outerContainer: {
     flex: 1,
     backgroundColor: colors.background,
@@ -611,7 +612,9 @@ const styles = StyleSheet.create({
     width: 52,
     height: 48,
     borderRadius: 14,
-    backgroundColor: colors.mapActionBg,
+    borderWidth: 1,
+    borderColor: colors.borderButton,
+    backgroundColor: colors.surfaceWhite,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -646,7 +649,7 @@ const styles = StyleSheet.create({
     color: colors.surfaceWhite,
   },
   categoryBadgeTextInactive: {
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   savingsBanner: {
     backgroundColor: colors.accentLime,
@@ -660,7 +663,7 @@ const styles = StyleSheet.create({
   },
   bannerPercentText: {
     fontSize: 52,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   // With large text the copy goes under the number instead of being squeezed beside it.
   savingsBannerStacked: {
@@ -678,11 +681,11 @@ const styles = StyleSheet.create({
   },
   bannerHeadline: {
     fontSize: 16,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   bannerSubhead: {
     fontSize: 11,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -722,4 +725,4 @@ const styles = StyleSheet.create({
   bottomDockSpacer: {
     height: 80,
   },
-});
+}));

@@ -19,4 +19,6 @@ export const ENV = {
   GOOGLE_MAPS_ANDROID_KEY: process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY || '',
   /** CARTO key for the web map's tiles. Without it the web map uses OpenStreetMap's tiles. */
   CARTO_BASEMAPS_KEY: process.env.EXPO_PUBLIC_CARTO_BASEMAPS_KEY || '',
+  /** Where "Email us" and feedback go. Both stay hidden until it is set. */
+  SUPPORT_EMAIL: process.env.EXPO_PUBLIC_SUPPORT_EMAIL?.trim() || 'support@theswippe.com',
 };

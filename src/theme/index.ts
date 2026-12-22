@@ -1,4 +1,6 @@
 export * from './colors';
+export * from './ThemeContext';
+export * from './themedStyles';
 export * from './typography';
 export * from './spacing';
 export * from './radii';
@@ -7,3 +9,6 @@ export * from './motion';
 export * from './shadows';
 export * from './lists';
 export * from './search';
+export * from './settings';
+export * from './icons';
+export * from './map';

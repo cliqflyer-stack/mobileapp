@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { SvgXml } from 'react-native-svg';
-import * as icons from '../components/home/homeIcons';
+import { Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { TitleHeader } from '../components/ui/AppHeader';
+import { Icon } from '../components/ui/Icon';
 import { SearchResults, SearchScope } from '../components/home/SearchResults';
 import { FilterChip } from '../components/search/FilterChip';
 import { SectionHeader } from '../components/search/SectionHeader';
@@ -21,7 +20,7 @@ import { getFlyers } from '../services/api';
 import { searchOffers } from '../services/offersApi';
 import { addRecentSearch, clearRecentSearches } from '../services/recentSearches';
 import { MAX_SEARCH_LENGTH, MIN_SEARCH_LENGTH, StoreRef } from '../services/searchApi';
-import { colors, radii, search as sizes, spacing } from '../theme';
+import { createThemedStyles, radii, search as sizes, spacing, useTheme, iconSizes } from '../theme';
 
 interface SearchScreenProps {
   /** Held by the app, so it is still there on the way back from a result. */
@@ -64,6 +63,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   onOpenStore,
   onAskAi,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const fieldRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const suggestions = useHomeSearch(query);
@@ -125,30 +126,24 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
       contentContainerStyle={styles.content}
       scrollProps={{ keyboardDismissMode: 'on-drag' }}
       header={
-        <View style={styles.nav}>
-          <TouchableOpacity
-            onPress={onBack}
-            activeOpacity={0.7}
-            style={styles.navButton}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Feather name="arrow-left" size={20} color={colors.primaryDark} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={onLocationPress}
-            activeOpacity={0.7}
-            style={styles.location}
-            accessibilityRole="button"
-            accessibilityLabel={cityName ? `Change location, currently ${cityName}` : 'Choose your location'}
-          >
-            <Text style={[styles.locationText, fonts.semiBold]} numberOfLines={1}>
-              {(cityName ?? 'Choose location').toUpperCase()}
-            </Text>
-            <SvgXml xml={icons.chevronDown} />
-          </TouchableOpacity>
-          <View style={styles.navButton} />
-        </View>
+        <TitleHeader
+          pinned
+          onBack={onBack}
+          title={
+            <TouchableOpacity
+              onPress={onLocationPress}
+              activeOpacity={0.7}
+              style={styles.location}
+              accessibilityRole="button"
+              accessibilityLabel={cityName ? `Change location, currently ${cityName}` : 'Choose your location'}
+            >
+              <Text style={[styles.locationText, fonts.semiBold]} numberOfLines={1}>
+                {(cityName ?? 'Choose location').toUpperCase()}
+              </Text>
+              <Icon name="chevron-down" size={iconSizes.inline} color={colors.textMutedDark} />
+            </TouchableOpacity>
+          }
+        />
       }
     >
       <Text style={[styles.title, fonts.bold]} accessibilityRole="header" maxFontSizeMultiplier={1.8}>
@@ -156,7 +151,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
       </Text>
 
       <View style={styles.field}>
-        <SvgXml xml={icons.fieldSearch} />
+        <Icon name="search" />
         <TextInput
           ref={fieldRef}
           style={[styles.input, fonts.regular]}
@@ -181,7 +176,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Clear search"
           >
-            <Feather name="x" size={18} color={colors.textMutedDark} />
+            <Icon name="x" size={iconSizes.control} color={colors.textMutedDark} />
           </TouchableOpacity>
         )}
       </View>
@@ -204,7 +199,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
               <Text style={[styles.seeAllText, fonts.semiBold]} numberOfLines={1}>
                 See all deals for “{suggestions.term}”
               </Text>
-              <Feather name="arrow-right" size={16} color={colors.primary} />
+              <Icon name="arrow-right" size={iconSizes.small} color={colors.primary} />
             </TouchableOpacity>
           )}
           <SearchResults
@@ -235,7 +230,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
                   <FilterChip
                     key={store.merchantId}
                     label={store.name}
-                    icon={<Feather name={managing ? 'x' : 'heart'} size={11} color={colors.primaryDark} />}
+                    icon={<Icon name={managing ? 'x' : 'heart'} size={iconSizes.inline} color={colors.textOnLime} />}
                     onPress={() => {
                       if (managing) favorites.toggle(store);
                       else {
@@ -270,12 +265,12 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
                   accessibilityLabel={`Search for ${term} again`}
                 >
                   <View style={styles.recentIcon}>
-                    <MaterialCommunityIcons name="history" size={20} color={colors.primaryDark} />
+                    <Icon name="history" color={colors.primaryDark} />
                   </View>
                   <Text style={[styles.recentText, fonts.semiBold]} numberOfLines={1}>
                     {term}
                   </Text>
-                  <Feather name="arrow-up-right" size={14} color={colors.primary} />
+                  <Icon name="arrow-up-right" size={iconSizes.compact} color={colors.primary} />
                 </TouchableOpacity>
               ))}
             </>
@@ -324,7 +319,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
               </TouchableOpacity>
 
               <View style={styles.note}>
-                <SvgXml xml={icons.info} />
+                <Icon name="info" size={iconSizes.inline} color={colors.textMutedDark} />
                 <Text style={[styles.noteText, fonts.regular]}>
                   Prices in CAD and can change. Check in store before you buy.
                 </Text>
@@ -341,22 +336,9 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
 
 const CLEAR_SLOP = { top: 13, bottom: 13, left: 13, right: 13 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   content: {
     paddingHorizontal: sizes.gutter,
-  },
-  nav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    // Lines the arrow, not its touch area, up with the page margin.
-    paddingHorizontal: sizes.gutter - spacing.md,
-  },
-  navButton: {
-    width: sizes.touch,
-    height: sizes.touch,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   location: {
     flexShrink: 1,
@@ -456,7 +438,7 @@ const styles = StyleSheet.create({
   },
   aiText: {
     fontSize: 13,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   note: {
     flexDirection: 'row',
@@ -472,4 +454,4 @@ const styles = StyleSheet.create({
   dockSpacer: {
     height: 80,
   },
-});
+}));

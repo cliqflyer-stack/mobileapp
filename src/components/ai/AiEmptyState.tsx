@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { aiHome, colors, fontFamilies, radii, spacing } from '../../theme';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { createThemedStyles, aiHome, fontFamilies, radii, spacing } from '../../theme';
 import { AiEmptyArt } from './AiEmptyArt';
 
 const { results, touchTarget } = aiHome;
@@ -30,7 +30,9 @@ export const AiEmptyState: React.FC<AiEmptyStateProps> = ({
   onSecondary,
   suggestions,
   onSuggestion,
-}) => (
+}) => {
+                                                           const styles = useStyles();
+                                                           return (
   <View style={styles.card} accessibilityRole="summary">
     <AiEmptyArt />
     <Text style={styles.title} accessibilityRole="header">
@@ -94,8 +96,9 @@ export const AiEmptyState: React.FC<AiEmptyStateProps> = ({
     )}
   </View>
 );
+                                                         };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     alignItems: 'center',
     backgroundColor: colors.surfaceWhite,
@@ -174,4 +177,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.aiChip,
   },
   chipText: { fontSize: results.type.small, fontFamily: fontFamilies.interSemiBold, color: colors.aiInk },
-});
+}));

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { LayoutChangeEvent, Platform, ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { LayoutChangeEvent, Platform, ScrollView, Text, View, ViewStyle } from 'react-native';
 import { FlyerCard } from '../ui/FlyerCard';
 import { StoreFlyer } from '../../data/flyerData';
-import { colors, radii, shadows } from '../../theme';
+import { createThemedStyles, radii, shadows } from '../../theme';
 import { useInterFonts } from '../../hooks/useInterFonts';
 
 /** Figma 447:6: cards as wide as the page column, 264 tall, 12 apart. */
@@ -36,6 +36,7 @@ export const FlyerCarousel: React.FC<FlyerCarouselProps> = ({
   onToggleFavorite,
   onFlyerPress,
 }) => {
+  const styles = useStyles();
   const [width, setWidth] = useState(0);
   const fonts = useInterFonts();
   const cardWidth = Math.max(0, width - gutter * 2);
@@ -93,7 +94,7 @@ export const FlyerCarousel: React.FC<FlyerCarouselProps> = ({
 const SHADOW_TOP = 8;
 const SHADOW_BOTTOM = 20;
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   track: {
     marginTop: -SHADOW_TOP,
     marginBottom: GAP - SHADOW_BOTTOM,
@@ -127,4 +128,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.carouselHint,
   },
-});
+}));

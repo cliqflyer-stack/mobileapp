@@ -1,12 +1,14 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, shadows, spacing } from '../../theme';
+import { Text, View } from 'react-native';
+import { createThemedStyles, radii, shadows, spacing } from '../../theme';
 import type { PlacedStore } from './types';
 
 export const PIN_HEIGHT = 40;
 
 /** The badge drawn on the map for one store. */
-export const StorePin: React.FC<{ store: PlacedStore; selected: boolean }> = ({ store, selected }) => (
+export const StorePin: React.FC<{ store: PlacedStore; selected: boolean }> = ({ store, selected }) => {
+                                                                               const styles = useStyles();
+                                                                               return (
   <View style={styles.frame}>
     <View style={[styles.badge, selected && styles.badgeSelected]}>
       <View style={[styles.logo, { backgroundColor: store.logoBg }]}>
@@ -27,8 +29,9 @@ export const StorePin: React.FC<{ store: PlacedStore; selected: boolean }> = ({ 
     </View>
   </View>
 );
+                                                                             };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   // Room around the badge so its shadow is not cut off in the marker bitmap.
   frame: { height: PIN_HEIGHT, paddingHorizontal: spacing.xs, justifyContent: 'center' },
   badge: {
@@ -49,5 +52,5 @@ const styles = StyleSheet.create({
   name: { maxWidth: 110, fontSize: 11, fontWeight: '700', color: colors.primaryDark },
   nameSelected: { color: colors.textInverse },
   distance: { fontSize: 9, color: colors.textMutedDark },
-  distanceSelected: { color: colors.accentLime },
-});
+  distanceSelected: { color: colors.accentOnFill },
+}));

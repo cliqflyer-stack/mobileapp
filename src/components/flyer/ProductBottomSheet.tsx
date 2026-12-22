@@ -3,7 +3,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   TouchableOpacity,
   Animated,
   PanResponder,
@@ -16,9 +15,9 @@ import {
   NativeScrollEvent,
 } from 'react-native';
 import { CachedImage } from '../ui/CachedImage';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { Product, LegalLinks } from '../../data/flyerData';
-import { colors, radii } from '../../theme';
+import { createThemedStyles, radii, useTheme, iconSizes } from '../../theme';
 import { Button } from '../ui/Button';
 import { isWebUrl } from '../../navigation/links';
 import { shareDeal } from '../../services/shareDeal';
@@ -55,6 +54,8 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   watchBusy,
   onToggleWatch,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { height: screenHeight } = useWindowDimensions();
   const sheetHeight = Math.round(screenHeight * EXPANDED_VISIBLE_FRACTION);
   const EXPANDED_Y = 0;
@@ -205,7 +206,7 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
             style={styles.closeButton}
             accessibilityLabel="Close product details"
           >
-            <Feather name="x" size={18} color={colors.textSecondary} />
+            <Icon name="x" size={iconSizes.control} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
 
@@ -246,11 +247,11 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
         <View style={styles.actionsFooter}>
           <View style={styles.primaryAction}>
             {isWebUrl(webUrl) ? (
-              <Button label="Web url" iconName="open-outline" onPress={() => openLink(webUrl)} />
+              <Button label="Web url" iconName="external-link" onPress={() => openLink(webUrl)} />
             ) : (
               <Button
                 label="Share Deal"
-                iconName="share-social-outline"
+                iconName="share"
                 onPress={() => shareDeal(displayProduct.id, displayProduct.name)}
               />
             )}
@@ -264,7 +265,7 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
             accessibilityLabel={inList ? 'Remove from shopping list' : 'Add to shopping list'}
             accessibilityState={{ selected: inList }}
           >
-            <Feather name={inList ? 'check' : 'plus'} size={22} color={colors.primaryDark} />
+            <Icon name={inList ? 'check' : 'plus'} size={iconSizes.action} color={inList ? colors.textOnLime : colors.primaryDark} />
           </TouchableOpacity>
         </View>
 
@@ -308,7 +309,8 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
           {/* Watch list: follows the product's price */}
           <Button
             label={watched ? 'Remove from watch list' : canWatch ? 'Add to watch list' : 'No price to watch'}
-            iconName={watched ? 'eye' : 'eye-outline'}
+            iconName="heart"
+            iconFilled={watched}
             variant="outline"
             loading={watchBusy}
             disabled={!canWatch}
@@ -344,14 +346,17 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   );
 };
 
-const InfoRow: React.FC<{ label: string; value?: string | null }> = ({ label, value }) => (
+const InfoRow: React.FC<{ label: string; value?: string | null }> = ({ label, value }) => {
+                                                                      const styles = useStyles();
+                                                                      return (
   <View style={styles.infoRow}>
     <Text style={styles.infoLabel}>{label}</Text>
     <Text style={styles.infoValue}>{value && value.length > 0 ? value : '—'}</Text>
   </View>
 );
+                                                                    };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   sheetWrapper: {
     position: 'absolute',
     bottom: 0,
@@ -365,11 +370,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderTopWidth: 1,
-    borderColor: 'rgba(215, 222, 215, 0.9)',
+    borderColor: colors.borderLight,
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    shadowColor: '#000000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.14,
     shadowRadius: 18,
@@ -385,7 +390,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#D0D8CF',
+    backgroundColor: colors.sheetHandle,
   },
   headerRow: {
     flexDirection: 'row',
@@ -472,7 +477,7 @@ const styles = StyleSheet.create({
   discountBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: colors.brandRed,
+    color: colors.dealChipText,
   },
   actionsFooter: {
     flexDirection: 'row',
@@ -560,4 +565,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textMuted,
   },
-});
+}));

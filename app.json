@@ -5,16 +5,16 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.cliq.flip",
+      "bundleIdentifier": "com.theswippe.app",
       "associatedDomains": [
         "applinks:api.theswippe.com"
       ]
     },
     "android": {
-      "package": "com.cliq.flip",
+      "package": "com.theswippe.app",
       "adaptiveIcon": {
         "backgroundColor": "#D8F36A",
         "foregroundImage": "./assets/android-icon-foreground.png",

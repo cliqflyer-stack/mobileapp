@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing } from '../../theme';
+import { Icon } from './Icon';
+import { radii, spacing, useTheme, type Palette } from '../../theme';
 
 interface FormMessageProps {
   tone: 'error' | 'success' | 'info';
@@ -9,22 +9,24 @@ interface FormMessageProps {
   style?: ViewStyle;
 }
 
-const TONES = {
-  error: { bg: colors.dealChipBg, fg: colors.error, icon: 'alert-circle-outline' },
-  success: { bg: colors.sageContainer, fg: colors.success, icon: 'checkmark-circle-outline' },
-  info: { bg: colors.sageContainer, fg: colors.primaryDark, icon: 'information-circle-outline' },
-} as const;
+const tones = (colors: Palette) =>
+  ({
+    error: { bg: colors.dealChipBg, fg: colors.error, icon: 'circle-alert' },
+    success: { bg: colors.sageContainer, fg: colors.success, icon: 'circle-check' },
+    info: { bg: colors.sageContainer, fg: colors.primaryDark, icon: 'info' },
+  }) as const;
 
 /** An inline status banner. Announced by screen readers when it appears. */
 export const FormMessage: React.FC<FormMessageProps> = ({ tone, message, style }) => {
-  const t = TONES[tone];
+  const { colors } = useTheme();
+  const t = tones(colors)[tone];
   return (
     <View
       style={[styles.container, { backgroundColor: t.bg }, style]}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
     >
-      <Ionicons name={t.icon} size={20} color={t.fg} />
+      <Icon name={t.icon} color={t.fg} />
       <Text style={[styles.text, { color: t.fg }]}>{message}</Text>
     </View>
   );

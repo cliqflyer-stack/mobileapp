@@ -1,17 +1,12 @@
 import React from 'react';
-import {
-  TouchableOpacity,
-  Text,
-  StyleSheet,
-  View,
-  ViewStyle,
-  TextStyle,
-  ActivityIndicator,
-} from 'react-native';
-import { Ionicons, AntDesign, Feather } from '@expo/vector-icons';
-import { colors, spacing } from '../../theme';
+import { TouchableOpacity, Text, View, ViewStyle, TextStyle, ActivityIndicator } from 'react-native';
+import { SvgXml } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from './Icon';
+import { googleMark } from './googleMark';
+import { createThemedStyles, iconSizes, radii, settings, spacing, useTheme } from '../../theme';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'social' | 'outline' | 'text';
+export type ButtonVariant = 'primary' | 'secondary' | 'social' | 'outline' | 'danger' | 'text';
 
 interface ButtonProps {
   label: string;
@@ -19,9 +14,13 @@ interface ButtonProps {
   variant?: ButtonVariant;
   style?: ViewStyle;
   textStyle?: TextStyle;
-  iconName?: string;
+  /** `card` is the squarer button of the settings screens; the default is a pill. */
+  shape?: 'pill' | 'card';
+  iconName?: IconName;
+  /** Fills the icon, to show something is switched on. */
+  iconFilled?: boolean;
+  /** A chevron before the label, on the button that moves a flow forward. */
   showArrow?: boolean;
-  arrowPosition?: 'left' | 'right';
   socialType?: 'facebook' | 'google' | 'apple' | 'email';
   loading?: boolean;
   disabled?: boolean;
@@ -34,15 +33,19 @@ export const Button: React.FC<ButtonProps> = ({
   variant = 'primary',
   style,
   textStyle,
+  shape = 'pill',
   iconName,
+  iconFilled,
   showArrow = false,
-  arrowPosition = 'left',
   socialType,
   loading = false,
   disabled = false,
   accessibilityLabel,
 }) => {
-  const isPrimary = variant === 'primary';
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const isDanger = variant === 'danger';
+  const ink = variant === 'primary' || isDanger ? colors.textInverse : colors.primary;
   const isSecondary = variant === 'secondary';
   const isSocial = variant === 'social';
   const isOutline = variant === 'outline';
@@ -53,25 +56,25 @@ export const Button: React.FC<ButtonProps> = ({
       case 'facebook':
         return (
           <View style={styles.socialIconContainer}>
-            <Ionicons name="logo-facebook" size={24} color="#1877F2" />
+            <Ionicons name="logo-facebook" size={24} color={colors.socialFacebook} />
           </View>
         );
       case 'google':
         return (
           <View style={styles.socialIconContainer}>
-            <AntDesign name="google" size={20} color="#EA4335" />
+            <SvgXml xml={googleMark} width={iconSizes.standard} height={iconSizes.standard} />
           </View>
         );
       case 'apple':
         return (
           <View style={styles.socialIconContainer}>
-            <Ionicons name="logo-apple" size={22} color="#000000" />
+            <Ionicons name="logo-apple" size={22} color={colors.socialApple} />
           </View>
         );
       case 'email':
         return (
           <View style={styles.socialIconContainer}>
-            <Feather name="mail" size={20} color={colors.primaryDark} />
+            <Icon name="mail" color={colors.primaryDark} />
           </View>
         );
       default:
@@ -104,7 +107,9 @@ export const Button: React.FC<ButtonProps> = ({
       accessibilityState={{ disabled: disabled || loading }}
       style={[
         styles.base,
-        isPrimary && styles.primary,
+        variant === 'primary' && styles.primary,
+        isDanger && styles.danger,
+        shape === 'card' && styles.card,
         isSecondary && styles.secondary,
         isSocial && styles.social,
         isOutline && styles.outline,
@@ -113,58 +118,33 @@ export const Button: React.FC<ButtonProps> = ({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? colors.textInverse : colors.primary} />
+        <ActivityIndicator color={ink} />
       ) : (
         <View style={styles.contentRow}>
           {isSocial && renderSocialIcon()}
 
-          {iconName && !isSocial && (
-            <Ionicons
-              name={iconName as any}
-              size={18}
-              color={isPrimary ? colors.textInverse : colors.primary}
+          {(iconName || showArrow) && !isSocial ? (
+            <Icon
+              name={iconName ?? 'chevron-right'}
+              color={ink}
+              filled={iconFilled}
               style={styles.leadingIcon}
             />
-          )}
+          ) : null}
 
-          {showArrow && arrowPosition === 'left' && (
-            <Ionicons
-              name="arrow-forward"
-              size={18}
-              color={isPrimary ? colors.textInverse : colors.primary}
-              style={styles.leadingArrow}
-            />
-          )}
-
-          <Text
-            style={[
-              styles.label,
-              isPrimary && styles.labelPrimary,
-              (isSecondary || isSocial || isOutline) && styles.labelSecondary,
-              textStyle,
-            ]}
-          >
+          <Text style={[styles.label, { color: ink }, textStyle]}>
             {label}
           </Text>
-
-          {showArrow && arrowPosition === 'right' && (
-            <Ionicons
-              name="arrow-forward"
-              size={18}
-              color={isPrimary ? colors.textInverse : colors.primary}
-              style={styles.trailingArrow}
-            />
-          )}
         </View>
       )}
     </TouchableOpacity>
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   base: {
-    height: 54,
-    borderRadius: 27,
+    height: 50,
+    borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
@@ -179,21 +159,28 @@ const styles = StyleSheet.create({
   },
   primary: {
     backgroundColor: colors.primary,
-    shadowColor: '#075E50',
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 4,
     elevation: 2,
   },
+  danger: {
+    backgroundColor: colors.danger,
+  },
+  card: {
+    height: settings.buttonHeight,
+    borderRadius: radii.md,
+  },
   secondary: {
     backgroundColor: colors.surfaceWhite,
     borderWidth: 1,
-    borderColor: '#E0E5DF',
+    borderColor: colors.borderLight,
   },
   social: {
     backgroundColor: colors.surfaceWhite,
     borderWidth: 1,
-    borderColor: '#E0E5DF',
+    borderColor: colors.borderLight,
     justifyContent: 'center',
   },
   outline: {
@@ -231,16 +218,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  labelPrimary: {
-    color: colors.textInverse,
-  },
-  labelSecondary: {
-    color: colors.primary,
-  },
-  leadingArrow: {
-    marginRight: spacing.sm,
-  },
-  trailingArrow: {
-    marginLeft: spacing.sm,
-  },
-});
+}));

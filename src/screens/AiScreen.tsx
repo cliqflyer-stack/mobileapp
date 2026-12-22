@@ -28,7 +28,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
-import { SvgXml } from 'react-native-svg';
+import { ThemedSvgXml } from '../components/ui/ThemedSvgXml';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
@@ -53,10 +53,20 @@ import { KeyboardSafeScrollView } from '../components/ui/KeyboardSafeView';
 import { AiHomeComposer } from '../components/ai/AiHomeComposer';
 import { AiDockedResults } from '../components/ai/AiDockedResults';
 import { useReduceMotion } from '../hooks/useReduceMotion';
-import { aiHome, aiTransitionMotion, colors, fontFamilies, radii, spacing } from '../theme';
-import * as icons from '../components/ai/aiResultsSvgs';
+import {
+  createThemedStyles,
+  aiHome,
+  aiTransitionMotion,
+  fontFamilies,
+  radii,
+  spacing,
+  useTheme, iconSizes
+} from '../theme';
+import { aiEmblem, aiEmblemSize } from '../components/ai/aiResultsSvgs';
 import { mic } from '../components/ai/aiHomeSvgs';
 import { useVoiceInput } from '../hooks/useVoiceInput';
+import { Icon } from '../components/ui/Icon';
+import { ListCountIcon } from '../components/ui/ListCountIcon';
 
 const { wordmark, resultsHeader, touchTarget, chips, dockedResults } = aiHome;
 const TRANSITION_EASING = Easing.bezier(...aiTransitionMotion.easing);
@@ -146,6 +156,8 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   loadSession,
   saveSession,
 }) => {
+  const styles = useStyles();
+  const { colors, scheme } = useTheme();
   // A search left behind for another screen: show it at once, with no search and no opening animation.
   const [resumed] = useState(loadSession);
   // 'composer' matches Figma 67:1435; 'results' matches Figma 67:955
@@ -564,7 +576,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
     <View style={styles.queryCard}>
       <View style={styles.queryHeader}>
         <Text style={styles.eyebrow}>YOUR SHOPPING REQUEST</Text>
-        <SvgXml xml={icons.search} {...icons.iconSize.search} />
+        <Icon name="search" size={iconSizes.control} color={colors.aiButton} />
       </View>
       <Text style={styles.queryText}>{query}</Text>
       <View style={styles.queryFooter}>
@@ -582,7 +594,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
           accessibilityLabel="Edit search"
         >
           <Text style={styles.editSearchText}>Edit search</Text>
-          <SvgXml xml={icons.pencil} {...icons.iconSize.pencil} />
+          <Icon name="pencil" size={iconSizes.compact} color={colors.aiButton} />
         </TouchableOpacity>
       </View>
     </View>
@@ -652,7 +664,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
               accessibilityLabel={followUpVoice.isListening ? 'Stop voice input' : 'Voice input'}
               accessibilityState={{ selected: followUpVoice.isListening }}
             >
-              <SvgXml xml={mic} />
+              <ThemedSvgXml xml={mic} keepColors={followUpVoice.isListening} />
             </TouchableOpacity>
             <AiSendButton onPress={handleFollowUpSend} disabled={!followUpQuery.trim()} />
           </View>
@@ -741,7 +753,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
 
           <View style={styles.assistantCard}>
             <View style={styles.assistantTitleRow}>
-              <SvgXml xml={icons.aiEmblem} {...icons.iconSize.aiEmblem} />
+              <ThemedSvgXml xml={aiEmblem} {...aiEmblemSize} />
               <Text style={styles.assistantTitle} accessibilityRole="header">
                 {data.assistantTitle}
               </Text>
@@ -947,7 +959,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Search history"
             >
-              <SvgXml xml={icons.historyButton} {...icons.iconSize.historyButton} />
+              <Icon name="history" size={iconSizes.header} color={colors.aiButton} />
             </TouchableOpacity>
           </Animated.View>
           <Animated.View style={notesStyle} pointerEvents={showsList ? 'auto' : 'none'} aria-hidden={!showsList}>
@@ -959,18 +971,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
               accessibilityRole="button"
               accessibilityLabel={`Shopping list, ${listCount} ${listCount === 1 ? 'item' : 'items'}`}
             >
-              <View style={styles.notes}>
-                <View style={styles.notesIcon}>
-                  <SvgXml xml={icons.notes} {...icons.iconSize.notes} />
-                </View>
-                {listCount > 0 && (
-                  <View style={styles.notesBadge}>
-                    <Text style={styles.notesBadgeText} maxFontSizeMultiplier={1.2}>
-                      {listCount}
-                    </Text>
-                  </View>
-                )}
-              </View>
+              <ListCountIcon count={listCount} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -979,7 +980,11 @@ export const AiScreen: React.FC<AiScreenProps> = ({
       {/* The wordmark is one element for the whole transition: centre of home -> results header. */}
       <Animated.View pointerEvents="none" style={[styles.logo, logoStyle]}>
         <Image
-          source={require('../../assets/images/ai/home/wordmark.png')}
+          source={
+            scheme === 'dark'
+              ? require('../../assets/images/ai/home/wordmark-dark.png')
+              : require('../../assets/images/ai/home/wordmark.png')
+          }
           style={styles.logoImage}
           resizeMode="contain"
           accessibilityRole="image"
@@ -990,7 +995,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   root: { flex: 1, overflow: 'hidden' },
   flex: { flex: 1 },
   resultsContainer: { ...StyleSheet.absoluteFill },
@@ -1013,30 +1018,6 @@ const styles = StyleSheet.create({
     height: touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  // The badge sticks out above the icon: the margin puts the icon itself level with the history icon.
-  notes: {
-    width: results.notes.width,
-    height: results.notes.height,
-    marginBottom: results.notes.height - icons.iconSize.notes.height,
-  },
-  notesIcon: { position: 'absolute', left: 0, bottom: 0 },
-  notesBadge: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    minWidth: results.notes.badge,
-    height: results.notes.badge,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.full,
-    backgroundColor: colors.brandRed,
-  },
-  notesBadgeText: {
-    fontFamily: fontFamilies.interExtraBold,
-    fontSize: results.type.badge,
-    color: colors.textInverse,
   },
   logo: { position: 'absolute', top: 0, left: 0, width: wordmark.width, height: wordmark.height },
   logoImage: { width: wordmark.width, height: wordmark.height },
@@ -1220,4 +1201,4 @@ const styles = StyleSheet.create({
     fontSize: results.type.eyebrow,
     color: colors.aiTextMuted,
   },
-});
+}));

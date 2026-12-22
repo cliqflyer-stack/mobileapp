@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { StoreFlyer } from '../data/flyerData';
-import { colors } from '../theme';
+import { lightColors } from '../theme';
 
 /** A store chain the shopper marked with a heart. */
 export interface FavoriteStore {
@@ -16,6 +16,7 @@ interface FavoriteStoresValue {
   stores: readonly FavoriteStore[];
   has: (merchantId: string | null) => boolean;
   toggle: (store: FavoriteStore) => void;
+  clear: () => void;
 }
 
 /** The chain a flyer belongs to. Null when the flyer names none. */
@@ -27,7 +28,7 @@ export const favoriteFromFlyer = (flyer: StoreFlyer): FavoriteStore | null =>
         name: flyer.storeName,
         initial: flyer.storeLogoInitial,
         logoBg: flyer.storeLogoBg,
-        logoColor: flyer.storeLogoColor ?? colors.textInverse,
+        logoColor: flyer.storeLogoColor ?? lightColors.textOnBrand,
       };
 
 const KEY = 'swippe:pref:favorite-stores';
@@ -80,10 +81,12 @@ export const FavoriteStoresProvider: React.FC<{ children: React.ReactNode }> = (
     [],
   );
 
+  const clear = useCallback(() => setStores([]), []);
+
   const value = useMemo<FavoriteStoresValue>(() => {
     const ids = new Set(stores.map((s) => s.merchantId));
-    return { stores, has: (merchantId) => merchantId !== null && ids.has(merchantId), toggle };
-  }, [stores, toggle]);
+    return { stores, has: (merchantId) => merchantId !== null && ids.has(merchantId), toggle, clear };
+  }, [stores, toggle, clear]);
 
   return <FavoriteStoresContext.Provider value={value}>{children}</FavoriteStoresContext.Provider>;
 };

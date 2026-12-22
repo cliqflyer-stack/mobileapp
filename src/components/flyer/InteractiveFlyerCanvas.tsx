@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutChangeEvent, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { LayoutChangeEvent, Platform, Text, TouchableOpacity, View } from 'react-native';
 import {
   GestureDetector,
   GestureHandlerRootView,
@@ -17,10 +17,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { CachedImage } from '../ui/CachedImage';
 import { Hotspot } from '../../data/flyerData';
-import { colors } from '../../theme';
+import { createThemedStyles, useTheme, iconSizes } from '../../theme';
 import { SketchedCircle } from './SketchedCircle';
 import { clampX, clampY, focusOn, minX, minY, Viewport, zoomAt } from './zoom';
 
@@ -61,6 +61,8 @@ export const InteractiveFlyerCanvas: React.FC<InteractiveFlyerCanvasProps> = ({
   activeHotspotId,
   bottomInset,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const scale = useSharedValue(1);
   const x = useSharedValue(0);
@@ -328,7 +330,7 @@ export const InteractiveFlyerCanvas: React.FC<InteractiveFlyerCanvasProps> = ({
 
         {/* Hint pill banner at top of flyer */}
         <View style={styles.hintBadge} pointerEvents="none">
-          <Feather name="crosshair" size={12} color={colors.primaryDark} />
+          <Icon name="crosshair" size={iconSizes.inline} color={colors.primaryDark} />
           <Text style={styles.hintText}>Pinch to zoom · tap to circle</Text>
         </View>
       </View>
@@ -336,7 +338,7 @@ export const InteractiveFlyerCanvas: React.FC<InteractiveFlyerCanvasProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   fill: {
     flex: 1,
   },
@@ -344,9 +346,9 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceWhite,
     position: 'relative',
-    shadowColor: '#000000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -394,12 +396,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(247, 245, 238, 0.94)',
+    backgroundColor: colors.background,
+    opacity: 0.96,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 100,
     borderWidth: 1,
-    borderColor: 'rgba(220, 225, 220, 0.7)',
+    borderColor: colors.borderLight,
     zIndex: 30,
   },
   hintText: {
@@ -407,4 +410,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.primaryDark,
   },
-});
+}));

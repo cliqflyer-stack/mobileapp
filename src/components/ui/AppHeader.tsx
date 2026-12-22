@@ -1,206 +1,177 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons, Feather } from '@expo/vector-icons';
-import { colors, spacing } from '../../theme';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { useInterFonts } from '../../hooks/useInterFonts';
+import { createThemedStyles, settings, spacing, useTheme } from '../../theme';
 import { BrandLogo } from './BrandLogo';
+import { Icon, type IconName } from './Icon';
 
-interface AppHeaderProps {
-  onBack?: () => void;
-  backLabel?: string;
-  showLogo?: boolean;
-  rightAction?: 'bell' | 'more' | 'none';
-  onRightPress?: () => void;
-  title?: string;
+interface HeaderButtonProps {
+  icon: IconName;
+  onPress: () => void;
+  accessibilityLabel: string;
+  /** The side of the screen it sits on. Lines the icon, not its touch area, up with the content. */
+  edge?: 'left' | 'right';
 }
 
+/** An icon in a header, in a 44pt touch area. */
+export const HeaderButton: React.FC<HeaderButtonProps> = ({ icon, onPress, accessibilityLabel, edge }) => {
+  const styles = useStyles();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.7}
+      style={[styles.button, edge === 'left' && styles.edgeLeft, edge === 'right' && styles.edgeRight]}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Icon name={icon} />
+    </TouchableOpacity>
+  );
+};
+
+interface BackLinkProps {
+  onPress: () => void;
+  /** Where it leads. Plain "Back" when that varies. */
+  label: string;
+}
+
+/** A back chevron followed by the name of the screen it leads to. */
+export const BackLink: React.FC<BackLinkProps> = ({ onPress, label }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const fonts = useInterFonts();
+  return (
+    <TouchableOpacity
+      style={styles.backLink}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={label === 'Back' ? 'Back' : `Back to ${label}`}
+    >
+      <Icon name="chevron-left" color={colors.primary} />
+      <Text style={[styles.backText, fonts.semiBold]}>{label}</Text>
+    </TouchableOpacity>
+  );
+};
+
+interface AppHeaderProps {
+  /** Small capitals beside the logo. */
+  caption?: string;
+  /** Shows the bell. */
+  onBellPress?: () => void;
+  /** Shows a back link under the logo. */
+  onBack?: () => void;
+  backLabel?: string;
+}
+
+/** The logo row at the top of Welcome, the sign-in screens and Account. */
 export const AppHeader: React.FC<AppHeaderProps> = ({
+  caption = 'Your everyday advantage',
+  onBellPress,
   onBack,
-  backLabel,
-  showLogo = true,
-  rightAction = 'none',
-  onRightPress,
-  title,
+  backLabel = 'Back',
 }) => {
-  // Standalone screen title bar (e.g. SET YOUR NEIGHBOURHOOD)
-  if (!showLogo && title) {
-    return (
-      <View style={styles.container}>
-        <View style={styles.titleNavRow}>
-          {onBack ? (
-            <TouchableOpacity
-              style={styles.navIconButton}
-              onPress={onBack}
-              activeOpacity={0.7}
-              accessibilityLabel="Back"
-            >
-              <Feather name="arrow-left" size={22} color={colors.primaryDark} />
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.navIconPlaceholder} />
-          )}
-
-          <Text style={styles.centeredTitle}>{title}</Text>
-
-          {rightAction === 'more' ? (
-            <TouchableOpacity
-              style={styles.navIconButton}
-              onPress={onRightPress}
-              activeOpacity={0.7}
-              accessibilityLabel="More options"
-            >
-              <Feather name="more-horizontal" size={22} color={colors.primaryDark} />
-            </TouchableOpacity>
-          ) : rightAction === 'bell' ? (
-            <TouchableOpacity
-              style={styles.navIconButton}
-              onPress={onRightPress}
-              activeOpacity={0.7}
-              accessibilityLabel="Notifications"
-            >
-              <Feather name="bell" size={20} color={colors.primaryDark} />
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.navIconPlaceholder} />
-          )}
-        </View>
-      </View>
-    );
-  }
-
-  // Standard Branding Bar (Swippe + YOUR EVERYDAY ADVANTAGE)
+  const styles = useStyles();
+  const fonts = useInterFonts();
   return (
     <View style={styles.container}>
-      <View style={styles.brandingRow}>
-        {showLogo ? <BrandLogo height={26} /> : <View style={styles.iconPlaceholder} />}
-
-        {rightAction === 'bell' ? (
-          <View style={styles.brandingRightWithIcon}>
-            <Text style={styles.advantageTag}>YOUR EVERYDAY ADVANTAGE</Text>
-            <TouchableOpacity
-              style={styles.iconButton}
-              onPress={onRightPress}
-              activeOpacity={0.7}
-              accessibilityLabel="Notifications"
-            >
-              <Feather name="bell" size={20} color={colors.textPrimary} />
-            </TouchableOpacity>
-          </View>
-        ) : rightAction === 'more' ? (
-          <View style={styles.brandingRightWithIcon}>
-            <Text style={styles.advantageTag}>YOUR EVERYDAY ADVANTAGE</Text>
-            <TouchableOpacity
-              style={styles.iconButton}
-              onPress={onRightPress}
-              activeOpacity={0.7}
-              accessibilityLabel="More options"
-            >
-              <Feather name="more-horizontal" size={22} color={colors.textPrimary} />
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <Text style={styles.advantageTag}>YOUR EVERYDAY ADVANTAGE</Text>
-        )}
+      <View style={styles.brandRow}>
+        <BrandLogo height={32} />
+        <Text style={[styles.caption, fonts.semiBold]}>{caption.toUpperCase()}</Text>
+        {onBellPress ? (
+          <HeaderButton icon="bell" onPress={onBellPress} accessibilityLabel="Price drops" edge="right" />
+        ) : null}
       </View>
-
-      {/* Optional Nav Row (Back arrow + back label) */}
-      {onBack && (
-        <View style={styles.navRow}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={onBack}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="arrow-back" size={20} color={colors.primary} />
-            {backLabel ? <Text style={styles.backText}>{backLabel}</Text> : null}
-          </TouchableOpacity>
-        </View>
-      )}
+      {onBack ? <BackLink onPress={onBack} label={backLabel} /> : null}
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: 0,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
-  },
-  // Centered Title Bar
-  titleNavRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 40,
-  },
-  navIconButton: {
-    width: 36,
-    height: 36,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  navIconPlaceholder: {
-    width: 36,
-  },
-  centeredTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#73857C',
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-    textAlign: 'center',
-    flex: 1,
-  },
+interface TitleHeaderProps {
+  onBack: () => void;
+  /** Read out for the back button. */
+  backAccessibilityLabel?: string;
+  /** Small capitals in the middle, or something else to show there. */
+  title: string | React.ReactElement;
+  /** Usually a HeaderButton with edge="right". */
+  right?: React.ReactNode;
+  /** For a header that stays put above the page: brings its own side margins. */
+  pinned?: boolean;
+}
 
-  // Standard Branding Bar
-  brandingRow: {
+/** Back, a centred caption and at most one action. */
+export const TitleHeader: React.FC<TitleHeaderProps> = ({ onBack, backAccessibilityLabel = 'Back', title, right, pinned = false }) => {
+  const styles = useStyles();
+  const fonts = useInterFonts();
+  return (
+    <View style={[styles.titleRow, pinned && styles.pinned]}>
+      <HeaderButton icon="chevron-left" onPress={onBack} accessibilityLabel={backAccessibilityLabel} edge="left" />
+      <View style={styles.titleMiddle}>
+        {typeof title === 'string' ? (
+          <Text style={[styles.caption, fonts.semiBold]} numberOfLines={1}>
+            {title.toUpperCase()}
+          </Text>
+        ) : (
+          title
+        )}
+      </View>
+      {right ?? <View style={[styles.button, styles.edgeRight]} />}
+    </View>
+  );
+};
+
+/** From the edge of a touch area to the icon in it. */
+const ICON_INSET = 12;
+
+const useStyles = createThemedStyles((colors) => ({
+  container: {
+    paddingBottom: spacing.xs,
+  },
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 38,
+    gap: spacing.md,
+    minHeight: 48,
   },
-  brandingRightWithIcon: {
+  caption: {
+    flexShrink: 1,
+    fontSize: settings.type.tag,
+    textAlign: 'center',
+    color: colors.textMutedDark,
+  },
+  titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    minHeight: settings.touch,
   },
-  logo: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: colors.primary,
-    letterSpacing: -0.6,
-  },
-  advantageTag: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  iconButton: {
-    width: 32,
-    height: 32,
+  pinned: { paddingHorizontal: settings.gutter },
+  titleMiddle: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
   },
-  iconPlaceholder: {
-    width: 32,
+  button: {
+    minWidth: settings.touch,
+    height: settings.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  navRow: {
+  edgeLeft: { marginLeft: -ICON_INSET },
+  edgeRight: { marginRight: -ICON_INSET },
+  backLink: {
+    flexShrink: 1,
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 16,
-    marginBottom: 4,
-  },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.xs,
+    gap: spacing.sm,
+    minHeight: settings.touch,
+    // Puts the chevron itself, not the empty space in its box, on the margin.
+    marginLeft: -spacing.xs,
   },
   backText: {
-    fontSize: 14,
-    fontWeight: '600',
+    flexShrink: 1,
+    fontSize: settings.type.row,
     color: colors.primary,
-    marginLeft: 6,
   },
-});
+}));

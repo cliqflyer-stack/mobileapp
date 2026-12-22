@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
-import { colors, spacing } from '../theme';
+import { View, Text, TouchableOpacity, TextInput } from 'react-native';
+import { createThemedStyles, spacing } from '../theme';
 import {
   AppHeader,
   Button,
@@ -16,6 +16,8 @@ import { validateEmail } from '../services/validation';
 
 interface EmailSignInScreenProps {
   onBack: () => void;
+  /** The screen Back leads to. */
+  backLabel?: string;
   onSuccess: (user: SessionUser) => void;
   onForgotPassword: () => void;
   onUseAnotherMethod: () => void;
@@ -28,12 +30,14 @@ const INVALID_LOGIN = 'Incorrect email or password.';
 
 export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
   onBack,
+  backLabel,
   onSuccess,
   onForgotPassword,
   onUseAnotherMethod,
   onCreateAccount,
   successNotice,
 }) => {
+  const styles = useStyles();
   const { signInWithEmail } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -71,7 +75,7 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
   return (
     <ScreenWrapper>
       {/* Top Branding (Swippe + YOUR EVERYDAY ADVANTAGE) + Nav back to Sign-in options */}
-      <AppHeader onBack={onBack} backLabel="Back" rightAction="none" />
+      <AppHeader onBack={onBack} backLabel={backLabel} />
 
       {/* Screen Title */}
       <View style={styles.titleSection}>
@@ -142,9 +146,7 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
         <Button
           label="Sign in"
           showArrow
-          arrowPosition="left"
           variant="primary"
-          style={styles.signInButton}
           loading={busy}
           onPress={submit}
         />
@@ -160,7 +162,7 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
 
       {/* Bottom Info Banner */}
       <CalloutCard
-        iconName="bookmark-outline"
+        iconName="bookmark"
         title="Your favourites are waiting."
         subtitle="Saved items and shopping lists will be right here."
         style={styles.callout}
@@ -179,7 +181,7 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   notice: {
     marginBottom: spacing.md,
   },
@@ -221,11 +223,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     gap: 6,
   },
-  signInButton: {
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.primary,
-  },
   useAnotherMethodText: {
     fontSize: 14,
     fontWeight: '600',
@@ -248,4 +245,4 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     fontWeight: '700',
   },
-});
+}));

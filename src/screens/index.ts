@@ -18,3 +18,7 @@ export * from './DealScreen';
 
 export * from './ResetPasswordScreen';
 export * from './AccountScreen';
+export * from './HelpScreen';
+export * from './AboutScreen';
+export * from './AppearanceScreen';
+export * from './DeleteAccountScreen';

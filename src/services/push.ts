@@ -2,7 +2,7 @@ import { Alert, Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { AppLink, parseAlertData } from '../navigation/links';
-import { colors } from '../theme';
+import { lightColors } from '../theme';
 import { showMessage } from './feedback';
 import { api, ApiError } from './http';
 
@@ -47,7 +47,7 @@ export async function enablePriceAlerts(): Promise<boolean> {
         name: 'Price drops',
         // eslint-disable-next-line import/namespace -- exported, but the plugin cannot read the package's compiled enums
         importance: Notifications.AndroidImportance.DEFAULT,
-        lightColor: colors.primary,
+        lightColor: lightColors.primary, // The LED is brand green in both themes
       });
     }
     let permission = await Notifications.getPermissionsAsync();

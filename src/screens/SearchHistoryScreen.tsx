@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { ActivityIndicator, FlatList, RefreshControl, Text, TouchableOpacity, View } from 'react-native';
+import { ThemedStatusBar } from '../components/ui/ThemedStatusBar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AiEmptyState } from '../components/ai/AiEmptyState';
 import { AiGlassBackButton } from '../components/ai/AiGlassBackButton';
@@ -14,7 +14,7 @@ import { useShoppingList } from '../context/ShoppingListContext';
 import type { ListProduct } from '../data/listData';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { confirmAction } from '../services/feedback';
-import { aiHome, colors, spacing } from '../theme';
+import { createThemedStyles, aiHome, spacing, useTheme } from '../theme';
 
 const { results, touchTarget, gutter } = aiHome;
 
@@ -34,6 +34,8 @@ export const SearchHistoryScreen: React.FC<SearchHistoryScreenProps> = ({
   onSearch,
   onSignIn,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const bottomSpace = useTabBarClearance();
   const signedIn = useAuth().status === 'signedIn';
@@ -59,7 +61,7 @@ export const SearchHistoryScreen: React.FC<SearchHistoryScreenProps> = ({
       signedIn ? 'This removes it from all your devices.' : 'This removes it from this phone.',
       'Clear',
     );
-    if (sure) clear();
+    if (sure) void clear();
   };
 
   const toggleAdd = (product: ListProduct) => {
@@ -73,7 +75,7 @@ export const SearchHistoryScreen: React.FC<SearchHistoryScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <StatusBar style="dark" />
+      <ThemedStatusBar />
       <View style={styles.header}>
         <AiGlassBackButton onPress={onBack} accessibilityLabel="Back to SwippeAI" />
         <Text style={[styles.title, fonts.bold]} accessibilityRole="header">
@@ -167,7 +169,7 @@ export const SearchHistoryScreen: React.FC<SearchHistoryScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.aiSheet },
   header: {
     flexDirection: 'row',
@@ -190,4 +192,4 @@ const styles = StyleSheet.create({
   },
   signInButton: { minHeight: touchTarget, justifyContent: 'center' },
   loading: { marginTop: spacing['5xl'] },
-});
+}));

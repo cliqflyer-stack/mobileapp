@@ -1,21 +1,13 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  TouchableOpacity,
-  TextInputProps,
-  ViewStyle,
-} from 'react-native';
-import { Ionicons, Feather } from '@expo/vector-icons';
-import { colors, spacing } from '../../theme';
+import { View, Text, TextInput, TouchableOpacity, TextInputProps, ViewStyle } from 'react-native';
+import { Icon, type IconName } from './Icon';
+import { createThemedStyles, spacing, useTheme } from '../../theme';
 
 interface InputProps extends TextInputProps {
   label?: string;
   helperText?: string;
   error?: string;
-  leftIcon?: keyof typeof Feather.glyphMap | keyof typeof Ionicons.glyphMap;
+  leftIcon?: IconName;
   isPassword?: boolean;
   containerStyle?: ViewStyle;
   ref?: React.ComponentProps<typeof TextInput>['ref'];
@@ -31,6 +23,8 @@ export const Input: React.FC<InputProps> = ({
   style,
   ...rest
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [isSecure, setIsSecure] = useState(isPassword);
   const [isFocused, setIsFocused] = useState(false);
 
@@ -47,13 +41,13 @@ export const Input: React.FC<InputProps> = ({
       >
         {leftIcon && (
           <View style={styles.leftIconContainer}>
-            <Ionicons name={leftIcon as any} size={20} color={colors.primaryDark} />
+            <Icon name={leftIcon} color={colors.primaryDark} />
           </View>
         )}
 
         <TextInput
           style={[styles.input, leftIcon ? styles.inputWithLeftIcon : null, style]}
-          placeholderTextColor="#8A9A90"
+          placeholderTextColor={colors.textMuted}
           secureTextEntry={isSecure}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
@@ -67,9 +61,8 @@ export const Input: React.FC<InputProps> = ({
             activeOpacity={0.7}
             accessibilityLabel={isSecure ? 'Show password' : 'Hide password'}
           >
-            <Feather
+            <Icon
               name={isSecure ? 'eye' : 'eye-off'}
-              size={20}
               color={colors.primaryDark}
             />
           </TouchableOpacity>
@@ -85,7 +78,7 @@ export const Input: React.FC<InputProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     marginVertical: 6,
   },
@@ -102,7 +95,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceWhite,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E0E5DF',
+    borderColor: colors.borderLight,
     paddingHorizontal: 16,
   },
   inputWrapperFocused: {
@@ -134,7 +127,7 @@ const styles = StyleSheet.create({
   },
   helperText: {
     fontSize: 12,
-    color: '#73857C',
+    color: colors.textHint,
     marginTop: 6,
     marginLeft: 2,
   },
@@ -144,4 +137,4 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginLeft: 2,
   },
-});
+}));

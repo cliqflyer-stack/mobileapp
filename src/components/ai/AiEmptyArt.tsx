@@ -1,6 +1,6 @@
 import React from 'react';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
-import { aiHome, colors } from '../../theme';
+import { aiHome, useTheme } from '../../theme';
 
 const SIZE = aiHome.results.art;
 
@@ -9,7 +9,9 @@ const SIZE = aiHome.results.art;
  * sparkles. Drawn on a 160 grid so it stays sharp at any size. Decorative, so hidden from
  * screen readers; the text next to it says everything.
  */
-export const AiEmptyArt: React.FC<{ size?: number }> = ({ size = SIZE }) => (
+export const AiEmptyArt: React.FC<{ size?: number }> = ({ size = SIZE }) => {
+                                                         const { colors } = useTheme();
+                                                         return (
   <Svg
     width={size}
     height={size}
@@ -84,3 +86,4 @@ export const AiEmptyArt: React.FC<{ size?: number }> = ({ size = SIZE }) => (
     <Circle cx={22} cy={96} r={3} fill={colors.accentLime} />
   </Svg>
 );
+                                                       };

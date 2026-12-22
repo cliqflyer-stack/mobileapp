@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, StyleSheet, TextInput } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing } from '../theme';
+import { View, Text, TextInput } from 'react-native';
+import { Icon } from '../components/ui/Icon';
+import { createThemedStyles, spacing, useTheme, iconSizes } from '../theme';
 import { AppHeader, Button, Input, CalloutCard, FormMessage, ScreenWrapper } from '../components/ui';
 import { authApi } from '../services/authApi';
 import { ApiError } from '../services/http';
@@ -21,6 +21,8 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
   onDone,
   onRequestNewLink,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [passwordError, setPasswordError] = useState<string | undefined>();
@@ -51,7 +53,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
 
   return (
     <ScreenWrapper>
-      <AppHeader onBack={onBack} backLabel="Email sign-in" rightAction="none" />
+      <AppHeader onBack={onBack} backLabel="Email sign-in" />
 
       <View style={styles.titleSection}>
         <Text style={styles.titleText}>Choose a new password.</Text>
@@ -63,7 +65,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
 
       <View style={styles.heroCard}>
         <View style={styles.heroBadge}>
-          <Ionicons name="lock-closed-outline" size={28} color={colors.primaryDark} />
+          <Icon name="lock" size={iconSizes.hero} color={colors.textOnLime} />
         </View>
         <Text style={styles.heroCardText}>Use at least 8 characters.</Text>
       </View>
@@ -80,8 +82,6 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
               label="Request a new link"
               variant="primary"
               showArrow
-              arrowPosition="left"
-              style={styles.sendButton}
               onPress={onRequestNewLink}
             />
           </View>
@@ -130,9 +130,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
             <Button
               label="Update password"
               showArrow
-              arrowPosition="left"
               variant="primary"
-              style={styles.sendButton}
               loading={busy}
               onPress={submit}
             />
@@ -141,7 +139,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
       )}
 
       <CalloutCard
-        iconName="shield-checkmark-outline"
+        iconName="shield-check"
         title="Didn't ask for this?"
         subtitle="You can ignore the email. Your password stays the same until you save a new one."
         style={styles.callout}
@@ -150,7 +148,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   message: {
     marginBottom: spacing.md,
   },
@@ -190,7 +188,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -213,11 +211,6 @@ const styles = StyleSheet.create({
   actionSection: {
     marginTop: spacing.lg,
   },
-  sendButton: {
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.primary,
-  },
   callout: {
     marginTop: spacing.xl,
   },
@@ -235,4 +228,4 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     fontWeight: '700',
   },
-});
+}));

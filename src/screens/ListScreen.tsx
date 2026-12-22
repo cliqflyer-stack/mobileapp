@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
-import { Feather } from '@expo/vector-icons';
-import { SvgXml } from 'react-native-svg';
-import { bell } from '../components/home/homeIcons';
+import { ThemedStatusBar } from '../components/ui/ThemedStatusBar';
+import { HeaderButton, TitleHeader } from '../components/ui/AppHeader';
 import { AddItemBar } from '../components/list/AddItemBar';
 import { ListTab, ListTabs } from '../components/list/ListTabs';
 import { ShoppingList } from '../components/list/ShoppingList';
@@ -16,12 +14,14 @@ import { useShoppingList } from '../context/ShoppingListContext';
 import { useWatchlist } from '../context/WatchlistContext';
 import type { ListTarget } from '../data/listData';
 import { useInterFonts } from '../hooks/useInterFonts';
-import { colors, lists, spacing } from '../theme';
+import { createThemedStyles, lists, spacing } from '../theme';
 
 interface ListScreenProps {
   /** Held by the app, so that coming back from a flyer shows the same list. */
   tab: ListTab;
   onTabChange: (tab: ListTab) => void;
+  /** Set when another screen's bell opened the Watch list: Back returns there, not to the Shopping list. */
+  onLeaveWatchList?: () => void;
   onSignIn: () => void;
   onOpenProduct: (flyerId: string, productId: string) => void;
   /** The store's current flyers. */
@@ -35,12 +35,14 @@ interface ListScreenProps {
 export const ListScreen: React.FC<ListScreenProps> = ({
   tab,
   onTabChange,
+  onLeaveWatchList,
   onSignIn,
   onOpenProduct,
   onOpenStore,
   onSearch,
   onBrowse,
 }) => {
+  const styles = useStyles();
   const fonts = useInterFonts();
   const bottomSpace = useTabBarClearance() + spacing['2xl'];
   const { refresh: refreshList } = useShoppingList();
@@ -68,7 +70,7 @@ export const ListScreen: React.FC<ListScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <StatusBar style="dark" />
+      <ThemedStatusBar />
       {tab === 'shopping' ? (
         <ShoppingList
           bottomSpace={bottomSpace}
@@ -83,24 +85,13 @@ export const ListScreen: React.FC<ListScreenProps> = ({
               <View style={styles.headerRow}>
                 <BrandLogo height={32} />
                 <View style={styles.actions}>
-                  <TouchableOpacity
-                    onPress={onSearch}
-                    activeOpacity={0.7}
-                    style={styles.iconButton}
-                    accessibilityRole="button"
-                    accessibilityLabel="Find a product to add"
-                  >
-                    <Feather name="plus" size={22} color={colors.primaryDark} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                  <HeaderButton icon="plus" onPress={onSearch} accessibilityLabel="Find a product to add" />
+                  <HeaderButton
+                    icon="bell"
                     onPress={() => changeTab('watch')}
-                    activeOpacity={0.7}
-                    style={[styles.iconButton, styles.lastIcon]}
-                    accessibilityRole="button"
                     accessibilityLabel="Price drops"
-                  >
-                    <SvgXml xml={bell} />
-                  </TouchableOpacity>
+                    edge="right"
+                  />
                 </View>
               </View>
               {tabs}
@@ -116,35 +107,31 @@ export const ListScreen: React.FC<ListScreenProps> = ({
           onFindProduct={onSearch}
           header={
             <View style={styles.watchHeader}>
-              <View style={styles.headerRow}>
-                <TouchableOpacity
-                  onPress={() => changeTab('shopping')}
-                  activeOpacity={0.7}
-                  style={[styles.iconButton, styles.firstIcon]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back to the shopping list"
-                >
-                  <Feather name="arrow-left" size={20} color={colors.primaryDark} />
-                </TouchableOpacity>
-                <Text style={[styles.eyebrow, fonts.semiBold]}>WATCH LIST</Text>
-                {canEdit ? (
-                  <TouchableOpacity
-                    onPress={() => setEditing((value) => !value)}
-                    activeOpacity={0.7}
-                    style={[styles.iconButton, styles.lastIcon]}
-                    accessibilityRole="button"
-                    accessibilityLabel={editing ? 'Finish editing' : 'Edit the watch list'}
-                  >
-                    {editing ? (
+              <TitleHeader
+                title="Watch list"
+                onBack={onLeaveWatchList ?? (() => changeTab('shopping'))}
+                backAccessibilityLabel={onLeaveWatchList ? 'Back' : 'Back to the shopping list'}
+                right={
+                  !canEdit ? undefined : editing ? (
+                    <TouchableOpacity
+                      onPress={() => setEditing(false)}
+                      activeOpacity={0.7}
+                      style={styles.doneButton}
+                      accessibilityRole="button"
+                      accessibilityLabel="Finish editing"
+                    >
                       <Text style={[styles.done, fonts.semiBold]}>Done</Text>
-                    ) : (
-                      <Feather name="more-horizontal" size={20} color={colors.primaryDark} />
-                    )}
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.iconButton} />
-                )}
-              </View>
+                    </TouchableOpacity>
+                  ) : (
+                    <HeaderButton
+                      icon="ellipsis"
+                      onPress={() => setEditing(true)}
+                      accessibilityLabel="Edit the watch list"
+                      edge="right"
+                    />
+                  )
+                }
+              />
               <Text style={[styles.title, fonts.bold]} accessibilityRole="header">
                 Wait for the good price.
               </Text>
@@ -158,7 +145,7 @@ export const ListScreen: React.FC<ListScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -179,19 +166,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Lines the icon up with the cards instead of its touch area.
-  firstIcon: {
-    marginLeft: -spacing.md,
-  },
-  lastIcon: {
-    marginRight: -spacing.md,
+  doneButton: {
+    minWidth: lists.touch,
+    height: lists.touch,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
   },
   watchHeader: {
     marginBottom: spacing.xl,
-  },
-  eyebrow: {
-    fontSize: lists.type.tiny,
-    color: colors.textMutedDark,
   },
   done: {
     fontSize: lists.type.body,
@@ -203,4 +185,4 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     color: colors.primaryDark,
   },
-});
+}));

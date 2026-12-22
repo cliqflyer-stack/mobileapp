@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
-import { Feather } from '@expo/vector-icons';
+import { ThemedStatusBar } from '../ui/ThemedStatusBar';
+import { BackLink } from '../ui/AppHeader';
 import { Button } from '../ui/Button';
 import { CalloutCard } from '../ui/CalloutCard';
 import { useTabBarClearance } from '../ui/FloatingTabBar';
@@ -10,7 +10,7 @@ import { FlyerCard } from '../ui/FlyerCard';
 import { favoriteFromFlyer, useFavoriteStores } from '../../context/FavoriteStoresContext';
 import { StoreFlyer } from '../../data/flyerData';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, spacing } from '../../theme';
+import { createThemedStyles, spacing, useTheme } from '../../theme';
 
 interface FlyerListPageProps {
   title: string;
@@ -34,6 +34,8 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
   onBack,
   onFlyerPress,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const bottomSpace = useTabBarClearance();
   const favoriteStores = useFavoriteStores();
@@ -67,7 +69,7 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <StatusBar style="dark" />
+      <ThemedStatusBar />
       <FlatList
         data={flyers ?? []}
         keyExtractor={(flyer) => flyer.id}
@@ -92,16 +94,7 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
         contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
         ListHeaderComponent={
           <>
-            <TouchableOpacity
-              onPress={onBack}
-              activeOpacity={0.7}
-              style={styles.backButton}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <Feather name="arrow-left" size={20} color={colors.primary} />
-              <Text style={[styles.backLabel, fonts.semiBold]}>Back</Text>
-            </TouchableOpacity>
+            <BackLink onPress={onBack} label="Back" />
 
             <View style={styles.heading}>
               <Text style={[styles.title, fonts.bold]} accessibilityRole="header">
@@ -114,14 +107,14 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
         ListEmptyComponent={
           flyers !== null ? (
             <CalloutCard
-              iconName="newspaper-outline"
+              iconName="newspaper"
               title={emptyTitle}
               subtitle="New flyers show up here as they are published."
             />
           ) : failed ? (
             <>
               <CalloutCard
-                iconName="cloud-offline-outline"
+                iconName="wifi-off"
                 title="Couldn't load flyers"
                 subtitle="Check your connection and try again."
               />
@@ -136,7 +129,7 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -168,4 +161,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textMutedDark,
   },
-});
+}));

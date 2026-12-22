@@ -1,9 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
 import { AiBasket, formatMoney } from '../../data/aiAssistantData';
-import { aiHome, colors, fontFamilies, radii, spacing } from '../../theme';
-import * as icons from './aiResultsSvgs';
+import { createThemedStyles, aiHome, fontFamilies, radii, spacing, iconSizes, useTheme } from '../../theme';
+import { Icon } from '../ui/Icon';
 
 const { results, touchTarget } = aiHome;
 
@@ -15,6 +14,8 @@ interface AiBasketCardProps {
 
 /** The best price of every found item, added up (Figma "Your basket, sorted."). */
 export const AiBasketCard: React.FC<AiBasketCardProps> = ({ basket, onAddAllToList, onSaveToHistory }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const total = formatMoney(basket.totalCents);
   const single = basket.itemCount === 1;
   const addLabel = single ? 'Add 1 to shopping list' : `Add all ${basket.itemCount} to shopping list`;
@@ -27,7 +28,7 @@ export const AiBasketCard: React.FC<AiBasketCardProps> = ({ basket, onAddAllToLi
           <Text style={styles.title} accessibilityRole="header">
             Your basket, sorted.
           </Text>
-          <SvgXml xml={icons.shoppingBasket} {...icons.iconSize.shoppingBasket} />
+          <Icon name="shopping-basket" size={iconSizes.action} color={colors.aiButton} />
         </View>
 
         <View style={styles.items}>
@@ -74,7 +75,7 @@ export const AiBasketCard: React.FC<AiBasketCardProps> = ({ basket, onAddAllToLi
         accessibilityRole="button"
         accessibilityLabel={addLabel}
       >
-        <SvgXml xml={icons.listPlus} {...icons.iconSize.listPlus} />
+        <Icon name="list-plus" color={colors.surfaceWhite} />
         <Text style={styles.primaryText}>{addLabel}</Text>
       </TouchableOpacity>
 
@@ -86,7 +87,7 @@ export const AiBasketCard: React.FC<AiBasketCardProps> = ({ basket, onAddAllToLi
           accessibilityRole="button"
           accessibilityLabel={saveLabel}
         >
-          <SvgXml xml={icons.historyButton} {...icons.iconSize.historyButton} />
+          <Icon name="history" size={iconSizes.header} color={colors.aiButton} />
           <Text style={styles.secondaryText}>{saveLabel}</Text>
         </TouchableOpacity>
       )}
@@ -98,7 +99,7 @@ export const AiBasketCard: React.FC<AiBasketCardProps> = ({ basket, onAddAllToLi
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   wrap: { gap: results.gap },
   card: {
     gap: results.gap,
@@ -175,4 +176,4 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: colors.aiTextMuted,
   },
-});
+}));
