@@ -123,6 +123,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
 
   return (
     <ScreenWrapper
+      clearsTabBar
       contentContainerStyle={styles.content}
       scrollProps={{ keyboardDismissMode: 'on-drag' }}
       header={

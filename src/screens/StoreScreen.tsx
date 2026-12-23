@@ -20,6 +20,7 @@ export const StoreScreen: React.FC<StoreScreenProps> = ({ store, onBack, onFlyer
 
   return (
     <FlyerListPage
+      clearsTabBar
       title={store.title}
       subtitle={store.subtitle}
       emptyTitle="No current flyers"

@@ -68,7 +68,6 @@ const TAB_FOR_SCREEN: Partial<Record<ScreenId, TabKey>> = {
   map: 'explore',
   store_flyer: 'explore',
   store: 'explore',
-  weekly_flyers: 'explore',
   search: 'explore',
   search_results: 'explore',
   deal: 'explore',
@@ -574,6 +573,7 @@ function AppShell() {
         return (
           <AiScreen
             onBack={() => (nav.stack[nav.stack.length - 2] === 'search' ? back() : tab('explore'))}
+            backLabel={nav.stack[nav.stack.length - 2] === 'search' ? 'Search' : 'Home'}
             loadDraft={() => aiDraftRef.current}
             cityId={savedCity?.id}
             loadSession={() => aiSessionRef.current}

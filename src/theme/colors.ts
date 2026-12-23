@@ -85,9 +85,12 @@ export const lightColors = {
   dangerTint: '#FFE9E9',        // Behind their icons and warnings
   dealChipBg: '#FFF0F0',        // Light pink/red background for flyer deal chips
   dealChipText: '#CC0000',      // Discount text on dealChipBg
-  tabBarBg: 'rgba(241, 241, 241, 0.8)', // Translucent floating dock background
-  tabBarGlassFill: 'rgba(241, 241, 241, 0.45)', // Thinner fill laid over the dock's backdrop blur
-  tabCapsule: 'rgba(228, 228, 228, 0.6)', // Raised pill behind the active tab
+  tabBarBg: 'rgba(241, 241, 241, 0.8)', // Behind the map credit on web
+  // Dense enough that the tab labels keep 4.5:1 contrast over any picture. Do not thin it out.
+  tabBarGlassFill: 'rgba(255, 255, 255, 0.82)', // Laid over the dock's backdrop blur
+  tabBarSolidFill: 'rgba(255, 255, 255, 0.96)', // The dock where the device cannot blur
+  tabBarRim: 'rgba(18, 61, 56, 0.08)', // Outline of the dock, for pages of its own colour
+  tabCapsule: '#DCEBE1',         // Pill behind the active tab; opaque, so it never picks up a tint
   shadow: '#000000',            // shadowColor for native drop shadows
 
   scrim: 'rgba(3, 36, 8, 0.4)', // Behind a sheet that covers the screen
@@ -105,10 +108,6 @@ export const lightColors = {
   aiGlowEdge: '#D2ECB9',
   aiInk: '#234D39',             // Labels on the AI home screen
   aiInkMuted: '#496B50',        // Search placeholder
-  aiGlassFill: 'rgba(228, 243, 214, 0.68)', // Frosted back button: see-through sage
-  aiGlassShine: 'rgba(255, 255, 255, 0.55)', // Light caught on its upper half
-  aiGlassRim: 'rgba(255, 255, 255, 0.75)',
-  aiGlassShadow: 'rgba(35, 77, 57, 0.14)',
   aiShapes: '#54835C',          // Faint line art behind the AI home content
   aiBackFill: '#EBF7E0',        // Results back button disc
 
@@ -175,8 +174,10 @@ export const darkColors: Palette = {
   dealChipBg: '#3A1F22',
   dealChipText: '#FF8A80',
   tabBarBg: 'rgba(30, 42, 37, 0.88)',
-  tabBarGlassFill: 'rgba(30, 42, 37, 0.55)',
-  tabCapsule: 'rgba(92, 200, 168, 0.18)',
+  tabBarGlassFill: 'rgba(30, 42, 37, 0.85)',
+  tabBarSolidFill: 'rgba(30, 42, 37, 0.96)',
+  tabBarRim: 'rgba(255, 255, 255, 0.12)',
+  tabCapsule: '#20403A',
   shadow: '#000000',
 
   scrim: 'rgba(0, 0, 0, 0.6)',
@@ -192,10 +193,6 @@ export const darkColors: Palette = {
   aiGlowEdge: '#1D3522',
   aiInk: '#E3F0E5',
   aiInkMuted: '#A6C2AC',
-  aiGlassFill: 'rgba(40, 64, 50, 0.68)',
-  aiGlassShine: 'rgba(255, 255, 255, 0.08)',
-  aiGlassRim: 'rgba(255, 255, 255, 0.14)',
-  aiGlassShadow: 'rgba(0, 0, 0, 0.4)',
   aiShapes: '#9CCBA3',
   aiBackFill: '#24402C',
 

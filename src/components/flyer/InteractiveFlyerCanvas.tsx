@@ -38,7 +38,7 @@ interface InteractiveFlyerCanvasProps {
   focusHotspotId?: string;
   /** Product whose details are open; it is kept above the details sheet. */
   activeHotspotId?: string | null;
-  /** Height at the bottom covered by the tab bar or the details sheet. */
+  /** Space kept below the flyer's end, such as what the details sheet covers. */
   bottomInset: number;
 }
 
@@ -344,15 +344,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   outerContainer: {
     flex: 1,
-    borderRadius: 20,
-    overflow: 'hidden',
-    backgroundColor: colors.surfaceWhite,
-    position: 'relative',
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
   },
   viewport: {
     flex: 1,

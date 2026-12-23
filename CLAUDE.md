@@ -110,7 +110,7 @@ Components are structured as typed functional components (`React.FC<Props>`) wit
    - [`CityItem`](file:///Users/deepsoni/flip/src/components/ui/CityItem.tsx): Location selector card with radio states.
    - [`ScreenWrapper`](file:///Users/deepsoni/flip/src/components/ui/ScreenWrapper.tsx): Safe area and keyboard avoidance wrapper.
    - [`ScreenSwitcher`](file:///Users/deepsoni/flip/src/components/ui/ScreenSwitcher.tsx): Floating screen tester and debugger.
-   - [`FlyerCard`](file:///Users/deepsoni/flip/src/components/ui/FlyerCard.tsx): Store flyer cards with logos, badges, high-res preview images, deal chips, and favorite heart toggles.
+   - [`FlyerCard`](file:///Users/deepsoni/flip/src/components/ui/FlyerCard.tsx): Store flyer cards with logos, badges, high-res preview images, and favorite heart toggles.
    - [`DealTicket`](file:///Users/deepsoni/flip/src/components/ui/DealTicket.tsx): Perforated deal cards with left/right ticket cutouts, product images, store distance, and plus-circle actions.
    - [`FloatingTabBar`](file:///Users/deepsoni/flip/src/components/ui/FloatingTabBar.tsx): Translucent bottom dock navigation bar (`Explore`, `List`, `History`, `Account`).
 
@@ -187,8 +187,10 @@ Every icon goes through [`Icon`](src/components/ui/Icon.tsx), which draws [Lucid
 | :--- | :--- | :--- |
 | `AppHeader` | Logo, caption, optional bell; back link below | Sign-in screens, Account |
 | `TitleHeader` | Back, centred caption, one action | Search, Deal details, Watch list |
-| `BackLink` | Chevron and the name of the destination | Settings pages, store flyer, flyer lists |
+| `PageHeader` | Back link and logo, large title and subtitle below | Settings pages, flyer lists (fixed) |
+| `BackLink` | Chevron and the name of the destination | Store flyer, SwippeAI, Search history |
 | `HeaderButton` | One icon in a 44pt target | Inside any header |
+| `HeaderListButton` | Shopping list icon with its count | SwippeAI results, store flyer |
 
 The bell opens the Watch list, where price drops show. Use these instead of building a header in a screen.
 
@@ -213,6 +215,7 @@ A 50pt pill by default; `shape="card"` is the 52pt squarer button of the setting
   maxWidth: '90%',
   alignSelf: 'center',
   ```
+- Pages under the tab bar run to the bottom edge of the screen, behind the bar. Scrolling `ScreenWrapper` pages pass `clearsTabBar`; other lists add `useTabBarClearance()` to their bottom padding. The bar's glass (`tabBarGlassFill`) is dense on purpose: its labels must keep 4.5:1 contrast over any flyer.
 - Screens wrap content with `ScreenWrapper` to handle safe area insets on notches, Dynamic Island, and Android navigation bars.
 
 ---

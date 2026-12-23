@@ -62,8 +62,6 @@ export interface StoreFlyer {
   hotspots: Hotspot[];
   /** Every product on the flyer. Set on the flyer list, where the home search reads it. */
   products?: FlyerProduct[];
-  /** A few priced products from the flyer, shown as chips on its home card. */
-  deals?: { title: string; price: string }[];
   /** Largest price cut on the flyer, in whole percent. 0 when no product shows one. */
   discountPercent?: number;
   privacyPolicyUrl?: string | null;

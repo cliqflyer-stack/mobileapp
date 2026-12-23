@@ -37,12 +37,16 @@ interface ProductBottomSheetProps {
 /**
  * Snap points (fractions of the screen height):
  *  - COLLAPSED: 35% of the screen visible on open (summary: image, price, web url or share)
- *  - EXPANDED:  75% visible once the user scrolls/drags up (full details + policy links)
- * The sheet itself is 75% tall; translateY moves it between snap points.
+ *  - EXPANDED:  as tall as the details, so the policy links show without scrolling, up to 90%
+ * The sheet itself is 90% tall; translateY moves it between snap points.
  */
 /** Share of the screen the sheet covers when it opens. */
 export const COLLAPSED_VISIBLE_FRACTION = 0.35;
-const EXPANDED_VISIBLE_FRACTION = 0.75;
+/** Line between the actions and the details. */
+const DETAILS_BORDER = 1;
+const MAX_VISIBLE_FRACTION = 0.9;
+/** Space under the details, clear of the home indicator. */
+const SHEET_BOTTOM_PADDING = Platform.OS === 'ios' ? 34 : 20;
 
 export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   product,
@@ -57,10 +61,12 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   const styles = useStyles();
   const { colors } = useTheme();
   const { height: screenHeight } = useWindowDimensions();
-  const sheetHeight = Math.round(screenHeight * EXPANDED_VISIBLE_FRACTION);
-  const EXPANDED_Y = 0;
+  const sheetHeight = Math.round(screenHeight * MAX_VISIBLE_FRACTION);
   const COLLAPSED_Y = sheetHeight - Math.round(screenHeight * COLLAPSED_VISIBLE_FRACTION);
   const HIDDEN_Y = sheetHeight;
+  /** The latest snap points, for the drag handlers, which are created only once. */
+  const snapY = useRef({ collapsed: COLLAPSED_Y, hidden: HIDDEN_Y });
+  snapY.current = { collapsed: COLLAPSED_Y, hidden: HIDDEN_Y };
 
   const [activeProduct, setActiveProduct] = useState<Product | null>(product);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -70,6 +76,10 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   const dragStartY = useRef(HIDDEN_Y);
   const expandedRef = useRef(false);
   const scrollOffset = useRef(0);
+  /** Where the sheet rests when expanded. Set once the details have been measured. */
+  const expandedY = useRef(0);
+  const detailsTop = useRef(0);
+  const detailsHeight = useRef(0);
 
   useEffect(() => {
     const id = translateY.addListener(({ value }) => {
@@ -78,16 +88,25 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
     return () => translateY.removeListener(id);
   }, [translateY]);
 
-  const snapTo = (target: number) => {
-    const expanded = target === EXPANDED_Y;
+  const snapTo = (expanded: boolean) => {
     expandedRef.current = expanded;
     setIsExpanded(expanded);
     Animated.spring(translateY, {
-      toValue: target,
+      toValue: expanded ? expandedY.current : snapY.current.collapsed,
       friction: 8,
       tension: 65,
       useNativeDriver: true,
     }).start();
+  };
+
+  /** Fits the expanded sheet to its details. Longer ones than the sheet can hold scroll. */
+  const fitToDetails = () => {
+    if (detailsTop.current === 0 || detailsHeight.current === 0) return;
+    const needed = detailsTop.current + detailsHeight.current + DETAILS_BORDER + SHEET_BOTTOM_PADDING;
+    const next = Math.min(COLLAPSED_Y, Math.max(0, Math.floor(sheetHeight - needed)));
+    if (next === expandedY.current) return;
+    expandedY.current = next;
+    if (expandedRef.current) snapTo(true);
   };
 
   // Open collapsed (35%) on product select; hide when cleared
@@ -95,7 +114,7 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
     if (product) {
       setActiveProduct(product);
       scrollOffset.current = 0;
-      snapTo(COLLAPSED_Y);
+      snapTo(false);
     } else {
       expandedRef.current = false;
       setIsExpanded(false);
@@ -109,8 +128,6 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
       });
     }
   }, [product, sheetHeight]);
-
-  const SNAP_POINTS = [EXPANDED_Y, COLLAPSED_Y, HIDDEN_Y];
 
   // Drag handling: swipe up expands (collapsed) / swipe down collapses or dismisses.
   // When expanded, the inner ScrollView keeps scrolling; the sheet only takes over
@@ -126,22 +143,22 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
         dragStartY.current = currentY.current;
       },
       onPanResponderMove: (_, g) => {
-        const y = Math.max(EXPANDED_Y, Math.min(HIDDEN_Y, dragStartY.current + g.dy));
+        const y = Math.max(expandedY.current, Math.min(snapY.current.hidden, dragStartY.current + g.dy));
         translateY.setValue(y);
       },
       onPanResponderRelease: (_, g) => {
-        const y = Math.max(EXPANDED_Y, Math.min(HIDDEN_Y, dragStartY.current + g.dy));
+        const y = Math.max(expandedY.current, Math.min(snapY.current.hidden, dragStartY.current + g.dy));
         const projected = y + g.vy * 120;
-        const target = SNAP_POINTS.reduce((best, p) =>
+        const target = [expandedY.current, snapY.current.collapsed, snapY.current.hidden].reduce((best, p) =>
           Math.abs(p - projected) < Math.abs(best - projected) ? p : best
         );
-        if (target === HIDDEN_Y) {
+        if (target === snapY.current.hidden) {
           onClose();
         } else {
-          snapTo(target);
+          snapTo(target === expandedY.current);
         }
       },
-      onPanResponderTerminate: () => snapTo(expandedRef.current ? EXPANDED_Y : COLLAPSED_Y),
+      onPanResponderTerminate: () => snapTo(expandedRef.current),
     })
   ).current;
 
@@ -179,11 +196,11 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
       pointerEvents={product ? 'auto' : 'none'}
     >
       <View style={styles.sheetContainer} {...panResponder.panHandlers}>
-        {/* Drag handle: tap to toggle between 35% and 75% */}
+        {/* Drag handle: tap to expand or collapse */}
         <TouchableOpacity
           style={styles.handleHitArea}
           activeOpacity={0.7}
-          onPress={() => snapTo(expandedRef.current ? COLLAPSED_Y : EXPANDED_Y)}
+          onPress={() => snapTo(!expandedRef.current)}
           accessibilityLabel={isExpanded ? 'Collapse product details' : 'Expand product details'}
         >
           <View style={styles.handleBar} />
@@ -269,12 +286,20 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* Details: revealed when the sheet expands to 75% */}
+        {/* Details: revealed when the sheet expands */}
         <ScrollView
           style={styles.detailsScroll}
           contentContainerStyle={styles.detailsContent}
           scrollEnabled={isExpanded}
           onScroll={handleScroll}
+          onLayout={(e) => {
+            detailsTop.current = e.nativeEvent.layout.y;
+            fitToDetails();
+          }}
+          onContentSizeChange={(_, height) => {
+            detailsHeight.current = height;
+            fitToDetails();
+          }}
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           bounces={false}
@@ -373,7 +398,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.borderLight,
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+    paddingBottom: SHEET_BOTTOM_PADDING,
     shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.14,
@@ -504,7 +529,7 @@ const useStyles = createThemedStyles((colors) => ({
   detailsScroll: {
     flex: 1,
     marginTop: 18,
-    borderTopWidth: 1,
+    borderTopWidth: DETAILS_BORDER,
     borderTopColor: colors.borderSubtle,
   },
   detailsContent: {

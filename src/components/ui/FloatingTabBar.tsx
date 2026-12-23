@@ -58,7 +58,7 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
   hidden = false,
 }) => {
   const styles = useStyles();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const fonts = useInterFonts();
   const hasBackdropBlur = PLATFORM_CAN_BLUR && (Platform.OS !== 'android' || !!blurTarget);
@@ -107,7 +107,7 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
       >
         {hasBackdropBlur && (
           <BlurView
-            tint="light"
+            tint={scheme}
             intensity={BLUR_INTENSITY}
             blurTarget={blurTarget}
             blurMethod="dimezisBlurViewSdk31Plus"
@@ -123,7 +123,7 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
         </Animated.View>
         {TABS.map((tab) => {
           const isActive = tab.key === activeTab;
-          const color = isActive ? colors.primary : colors.textMutedDark;
+          const color = isActive ? colors.primary : colors.primaryDark;
 
           return (
             <TouchableOpacity
@@ -138,13 +138,14 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
             >
               <View style={styles.iconBox}>
                 {tab.icon === 'swippe-ai' ? (
-                  <ThemedSvgXml xml={tint(swippeAi, color)} />
+                  // Already in the theme's colour; the lime diamond is the same in both themes.
+                  <ThemedSvgXml keepColors xml={tint(swippeAi, color)} />
                 ) : (
                   <Icon name={tab.icon} size={ITEM.icon} color={color} />
                 )}
               </View>
               <Text
-                style={[styles.tabLabel, isActive ? fonts.bold : fonts.regular, { color }]}
+                style={[styles.tabLabel, isActive ? fonts.bold : fonts.semiBold, { color }]}
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.3}
               >
@@ -182,13 +183,15 @@ const useStyles = createThemedStyles((colors) => ({
   glassLayer: {
     ...StyleSheet.absoluteFill,
     borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.tabBarRim,
     overflow: 'hidden',
   },
   glassFill: {
     backgroundColor: colors.tabBarGlassFill,
   },
   solidFill: {
-    backgroundColor: colors.tabBarBg,
+    backgroundColor: colors.tabBarSolidFill,
   },
   tabButton: {
     flex: 1,
@@ -206,7 +209,6 @@ const useStyles = createThemedStyles((colors) => ({
     height: BAR.capsuleHeight,
     borderRadius: radii.full,
     backgroundColor: colors.tabCapsule,
-    ...shadows.dock,
   },
   iconBox: {
     width: ITEM.icon,

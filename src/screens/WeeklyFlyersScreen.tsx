@@ -29,10 +29,12 @@ export const WeeklyFlyersScreen: React.FC<WeeklyFlyersScreenProps> = ({
   return (
     <FlyerListPage
       title="This week's flyers"
-      subtitle={category?.name ?? 'All stores'}
+      subtitle={category?.name}
+      grid
       emptyTitle={category ? `Nothing in ${category.name} this week` : 'No flyers this week'}
       load={load}
       onBack={onBack}
+      backLabel="Explore"
       onFlyerPress={onFlyerPress}
     />
   );

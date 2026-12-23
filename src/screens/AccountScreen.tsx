@@ -3,7 +3,6 @@ import { Text, View } from 'react-native';
 import { SettingsGroup } from '../components/settings/SettingsGroup';
 import { SettingsRow } from '../components/settings/SettingsRow';
 import { AppHeader, Button, FormMessage, ScreenWrapper } from '../components/ui';
-import { useTabBarClearance } from '../components/ui/FloatingTabBar';
 import { useAuth } from '../context/AuthContext';
 import { useSearchHistory } from '../context/SearchHistoryContext';
 import { useShoppingList } from '../context/ShoppingListContext';
@@ -43,7 +42,6 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   const styles = useStyles();
   const { scheme } = useTheme();
   const fonts = useInterFonts();
-  const bottomSpace = useTabBarClearance();
   const { status, user, signOut, sessionExpired } = useAuth();
   const searchHistory = useSearchHistory();
   const { clearTyped } = useShoppingList();
@@ -114,7 +112,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
     notice?.task === task ? <FormMessage tone={notice.tone} message={notice.message} style={styles.notice} /> : null;
 
   return (
-    <ScreenWrapper contentContainerStyle={{ ...styles.content, paddingBottom: bottomSpace }}>
+    <ScreenWrapper clearsTabBar contentContainerStyle={styles.content}>
       <AppHeader caption="Your preferences" onBellPress={onBell} />
 
       {signedIn ? (

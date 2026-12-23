@@ -3,9 +3,9 @@ import { ActivityIndicator, FlatList, RefreshControl, Text, TouchableOpacity, Vi
 import { ThemedStatusBar } from '../components/ui/ThemedStatusBar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AiEmptyState } from '../components/ai/AiEmptyState';
-import { AiGlassBackButton } from '../components/ai/AiGlassBackButton';
 import { HistorySearchCard } from '../components/ai/HistorySearchCard';
 import { ListNotice } from '../components/list/ListNotice';
+import { BackLink } from '../components/ui/AppHeader';
 import { useTabBarClearance } from '../components/ui/FloatingTabBar';
 import { ScreenFocusContext } from '../components/ui/TabBarHost';
 import { useAuth } from '../context/AuthContext';
@@ -77,23 +77,25 @@ export const SearchHistoryScreen: React.FC<SearchHistoryScreenProps> = ({
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <ThemedStatusBar />
       <View style={styles.header}>
-        <AiGlassBackButton onPress={onBack} accessibilityLabel="Back to SwippeAI" />
+        <View style={styles.side}>
+          <BackLink onPress={onBack} label="SwippeAI" />
+        </View>
         <Text style={[styles.title, fonts.bold]} accessibilityRole="header">
           Search history
         </Text>
-        {searches.length > 0 ? (
-          <TouchableOpacity
-            onPress={() => void askToClear()}
-            activeOpacity={0.7}
-            style={styles.clear}
-            accessibilityRole="button"
-            accessibilityLabel="Clear search history"
-          >
-            <Text style={[styles.clearText, fonts.semiBold]}>Clear</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={styles.clear} />
-        )}
+        <View style={[styles.side, styles.sideEnd]}>
+          {searches.length > 0 ? (
+            <TouchableOpacity
+              onPress={() => void askToClear()}
+              activeOpacity={0.7}
+              style={styles.clear}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search history"
+            >
+              <Text style={[styles.clearText, fonts.semiBold]}>Clear</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
 
       <FlatList
@@ -178,7 +180,10 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: gutter,
     paddingVertical: spacing.sm,
   },
-  title: { flex: 1, textAlign: 'center', fontSize: results.type.heading, color: colors.aiInk },
+  // Equal sides keep the title in the middle, whatever is beside it.
+  side: { flex: 1 },
+  sideEnd: { alignItems: 'flex-end' },
+  title: { textAlign: 'center', fontSize: results.type.heading, color: colors.aiInk },
   clear: { minWidth: touchTarget, minHeight: touchTarget, alignItems: 'flex-end', justifyContent: 'center' },
   clearText: { fontSize: results.type.body, color: colors.aiButton },
   content: { gap: results.gap, paddingHorizontal: results.edge, paddingTop: spacing.sm },

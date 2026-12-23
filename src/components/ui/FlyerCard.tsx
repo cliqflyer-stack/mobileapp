@@ -5,11 +5,6 @@ import { createThemedStyles, radii, shadows, spacing, useTheme } from '../../the
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { Icon } from './Icon';
 
-export interface FlyerDeal {
-  title: string;
-  price: string;
-}
-
 export interface FlyerCardProps {
   storeName: string;
   storeInitial: string;
@@ -20,7 +15,6 @@ export interface FlyerCardProps {
   flyerSubtitle: string;
   imageSource: ImageSourcePropType;
   imageHeight?: number;
-  deals?: FlyerDeal[];
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
   onPress?: () => void;
@@ -41,7 +35,6 @@ export const FlyerCard: React.FC<FlyerCardProps> = ({
   flyerSubtitle,
   imageSource,
   imageHeight = 200,
-  deals = [],
   isFavorite: controlledFavorite,
   onToggleFavorite,
   onPress,
@@ -117,20 +110,6 @@ export const FlyerCard: React.FC<FlyerCardProps> = ({
             contentPosition="top"
           />
         </View>
-
-        {/* Deal Strip (Chips) */}
-        {deals.length > 0 && (
-          <View style={styles.dealsStrip}>
-            {deals.map((deal, index) => (
-              <View key={index} style={styles.dealChip}>
-                <Text style={[styles.dealTitle, fonts.bold]} numberOfLines={1}>
-                  {deal.title}
-                </Text>
-                <Text style={[styles.dealPrice, fonts.extraBold]}>{deal.price}</Text>
-              </View>
-            ))}
-          </View>
-        )}
       </TouchableOpacity>
 
       {/* A sibling of the card button, so screen readers can reach both. */}
@@ -230,34 +209,5 @@ const useStyles = createThemedStyles((colors) => ({
   flyerImage: {
     width: '100%',
     height: '100%',
-  },
-  dealsStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 8,
-    rowGap: 6,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 14,
-  },
-  dealChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    maxWidth: '100%',
-    backgroundColor: colors.dealChipBg,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  dealTitle: {
-    flexShrink: 1,
-    maxWidth: 140,
-    fontSize: 11,
-    color: colors.dealChipText,
-  },
-  dealPrice: {
-    fontSize: 11,
-    color: colors.primaryDark,
   },
 }));

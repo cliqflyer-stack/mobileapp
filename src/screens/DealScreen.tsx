@@ -137,7 +137,7 @@ export const DealScreen: React.FC<DealScreenProps> = ({
 
   if (!offer) {
     return (
-      <ScreenWrapper header={header} contentContainerStyle={styles.content}>
+      <ScreenWrapper clearsTabBar header={header} contentContainerStyle={styles.content}>
         {failure === 'gone' ? (
           <>
             <CalloutCard
@@ -188,7 +188,7 @@ export const DealScreen: React.FC<DealScreenProps> = ({
   };
 
   return (
-    <ScreenWrapper header={header} contentContainerStyle={styles.content}>
+    <ScreenWrapper clearsTabBar header={header} contentContainerStyle={styles.content}>
       <Text style={[styles.title, fonts.bold]} accessibilityRole="header">
         {offer.name}
       </Text>

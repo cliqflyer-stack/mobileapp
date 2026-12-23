@@ -9,7 +9,7 @@ export interface Viewport {
   height: number;
   /** Height of the flyer at scale 1. */
   contentHeight: number;
-  /** Height at the bottom of the viewer covered by the tab bar or the details sheet. */
+  /** Space kept below the flyer's end, such as what the details sheet covers. */
   bottomInset: number;
 }
 

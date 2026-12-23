@@ -2,7 +2,7 @@
  * Motion tokens for the launch splash. Durations are milliseconds.
  *
  * The pacing follows a natural app launch: the complete logo is on screen from the first frame
- * (it is part of the native splash image), its corner square turns slowly while it holds, then it
+ * (it is part of the native splash image), zooms in gently while its corner square turns, then
  * dissolves into the app, which is already drawn underneath.
  */
 export const splashMotion = {
@@ -22,7 +22,7 @@ export const splashMotion = {
    * Android: width of the logo, in dp, in the native splash and in the animated one. Android shows
    * just a 192 dp circle from the middle of the splash icon, so the logo has to be smaller than
    * `logoWidth` and exactly centered (assets/splash-wordmark-android.png, 288 dp square at
-   * `imageWidth` 288). It keeps this size and place for the whole launch, so nothing jumps.
+   * `imageWidth` 288). The zoom starts from this size, so nothing jumps.
    */
   androidLogoWidth: 180,
   /**
@@ -30,6 +30,14 @@ export const splashMotion = {
    * the reference video. The native splash image is drawn with the same lean; change both.
    */
   logoTilt: 5.7,
+  /**
+   * The logo grows from its native splash size to this many times that size, about its own center.
+   * The zoom runs a little past `minVisible`, so it is still easing out as the dissolve starts.
+   */
+  logoZoom: 1.2,
+  logoZoomDuration: 1400,
+  /** Control points of the cubic-bezier curve: soft start, long settle, no overshoot. */
+  logoZoomEasing: [0.4, 0, 0.2, 1],
   /**
    * The white square in the logo's corner turns slowly and without pause, in place, like the
    * reference video: 90 degrees take this long (about 19 degrees a second). A square looks the
@@ -47,7 +55,7 @@ export const splashMotion = {
   patternIn: 300,
   /** Shortest time the splash stays up, counted from its first frame. */
   minVisible: 1200,
-  /** Same, with reduce motion on: the square stays still and the logo just holds. */
+  /** Same, with reduce motion on: nothing turns or zooms, the logo just holds. */
   minVisibleReducedMotion: 500,
   /** Dissolve into the app. */
   fadeOut: 260,

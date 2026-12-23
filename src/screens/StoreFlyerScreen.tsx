@@ -7,9 +7,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BackLink, HeaderButton } from '../components/ui/AppHeader';
+import { BackLink, HeaderButton, HeaderListButton } from '../components/ui/AppHeader';
 import { Icon } from '../components/ui/Icon';
-import { ListCountIcon } from '../components/ui/ListCountIcon';
 import { createThemedStyles, radii, spacing, useTheme } from '../theme';
 import { Button } from '../components/ui/Button';
 import { CalloutCard } from '../components/ui/CalloutCard';
@@ -23,11 +22,6 @@ import { useWatchlist } from '../context/WatchlistContext';
 import { Product, StoreFlyer } from '../data/flyerData';
 import { priceToCents } from '../data/listData';
 import { getFlyerById } from '../services/api';
-
-/** How far the floating tab bar reaches into the flyer viewer. */
-const TAB_BAR_INSET = 80;
-/** ScreenWrapper's space under the viewer. */
-const BELOW_VIEWER = 16;
 
 interface StoreFlyerScreenProps {
   onBack: () => void;
@@ -86,9 +80,8 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
   const current = loaded && loaded.id === flyerId ? loaded : null;
   const couldNotLoad = !flyerId || (failedId === flyerId && !current);
 
-  // The product sheet covers the bottom of the screen, so the tab bar makes way for it.
-  const activeProductId = current?.flyer.hotspots.find((h) => h.id === activeId)?.productId;
-  useTabBarOptions({ hidden: Boolean(activeProductId && current?.products[activeProductId]) });
+  // The flyer gets the whole screen; Back leads out.
+  useTabBarOptions({ hidden: true });
 
   const retry = () => {
     setFailedId(null);
@@ -135,9 +128,10 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
   const focusHotspotId = focusProductId
     ? flyer.hotspots.find((h) => h.productId === focusProductId)?.id
     : undefined;
+  // Without the sheet, the flyer runs to the screen's edge and its end scrolls clear of the home indicator.
   const bottomInset = selectedProduct
-    ? Math.max(0, windowHeight * COLLAPSED_VISIBLE_FRACTION - safeArea.bottom - BELOW_VIEWER)
-    : TAB_BAR_INSET;
+    ? windowHeight * COLLAPSED_VISIBLE_FRACTION
+    : safeArea.bottom + spacing.lg;
 
   const addToList = (product: Product) =>
     list.add({
@@ -178,6 +172,7 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
     <View style={styles.outerContainer}>
       <ScreenWrapper
         scrollable={false}
+        fullBleedBottom
         contentContainerStyle={styles.viewerContent}
         style={styles.screenWrapper}
       >
@@ -187,15 +182,7 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
 
           <View style={styles.topActionsRow}>
             <HeaderButton icon="search" onPress={onSearch} accessibilityLabel="Search deals and stores" />
-            <TouchableOpacity
-              onPress={onOpenList}
-              activeOpacity={0.7}
-              style={styles.iconButton}
-              accessibilityRole="button"
-              accessibilityLabel={`Shopping list, ${listCount} ${listCount === 1 ? 'item' : 'items'}`}
-            >
-              <ListCountIcon count={listCount} />
-            </TouchableOpacity>
+            <HeaderListButton count={listCount} onPress={onOpenList} />
           </View>
         </View>
 

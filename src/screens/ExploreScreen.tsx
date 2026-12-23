@@ -85,6 +85,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   const { colors } = useTheme();
   /** The tapped chip, null until one is tapped. */
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  /** The heart beside the chips: only the favourite stores, instead of a category. */
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   /** Null until the first answer from the API or the cache. */
   const [loadedFlyers, setLoadedFlyers] = useState<StoreFlyer[] | null>(null);
@@ -153,13 +155,15 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
   // The API's first category until one is tapped, or when the tapped one has since been removed.
   const activeCategory = categories.find((c) => c.id === selectedCategory) ?? categories[0];
-  // Everything below the chips shows only the stores of the chosen category.
+  // Everything below the chips shows only the stores of the chosen category, or the favourite ones.
   const inCategory = ({ categoryId }: { categoryId?: string | null }) =>
     !activeCategory || activeCategory.id === ALL_STORES_CATEGORY_ID || categoryId === activeCategory.id;
-  const dynamicFlyers = (loadedFlyers ?? []).filter(inCategory);
+  const isShown = (item: { categoryId?: string | null; merchantId: string | null }) =>
+    favoritesOnly ? favoriteStores.has(item.merchantId) : inCategory(item);
+  const dynamicFlyers = (loadedFlyers ?? []).filter(isShown);
   const hasNoFlyers = loadedFlyers?.length === 0;
-  const noneInCategory = loadedFlyers !== null && dynamicFlyers.length === 0;
-  const deals = (dynamicDeals ?? []).filter(inCategory);
+  const noneShown = loadedFlyers !== null && dynamicFlyers.length === 0;
+  const deals = (dynamicDeals ?? []).filter(isShown);
   const couldNotLoad = flyersFailed && loadedFlyers === null;
   // The banner advertises the biggest price cut found on the current flyers.
   const largeText = useWindowDimensions().fontScale > 1.3;
@@ -215,6 +219,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     <View style={styles.outerContainer}>
       <ScreenWrapper
         scrollable
+        clearsTabBar
         contentContainerStyle={styles.scrollContent}
         style={styles.screenWrapper}
         scrollProps={{
@@ -320,18 +325,36 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           {/* Categories Horizontal Scroll */}
           {categories.length > 0 && (
           <View style={styles.categoriesSection}>
+            {/* Stays put: the chips scroll out of sight at the line. */}
+            <TouchableOpacity
+              onPress={() => setFavoritesOnly((on) => !on)}
+              activeOpacity={0.7}
+              style={styles.favoritesFilter}
+              accessibilityRole="button"
+              accessibilityState={{ selected: favoritesOnly }}
+              accessibilityLabel="Show only favourite stores"
+            >
+              <View style={[styles.favoritesIcon, favoritesOnly && styles.favoritesIconActive]}>
+                <Icon name="heart" filled color={favoritesOnly ? colors.surfaceWhite : colors.favourite} />
+              </View>
+            </TouchableOpacity>
+            <View style={styles.categoriesDivider} />
             <ScrollView
               horizontal
+              style={styles.categoriesScroll}
               showsHorizontalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.categoriesContent}
             >
               {categories.map((cat) => {
-                const isSelected = cat.id === activeCategory?.id;
+                const isSelected = !favoritesOnly && cat.id === activeCategory?.id;
                 return (
                   <TouchableOpacity
                     key={cat.id}
-                    onPress={() => setSelectedCategory(cat.id)}
+                    onPress={() => {
+                      setFavoritesOnly(false);
+                      setSelectedCategory(cat.id);
+                    }}
                     activeOpacity={0.8}
                     style={[
                       styles.categoryBadge,
@@ -387,7 +410,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
             <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
               This week&apos;s flyers
             </Text>
-            {dynamicFlyers.length > 0 && (
+            {/* The page behind it has no favourites filter; the cards below already show them all. */}
+            {dynamicFlyers.length > 0 && !favoritesOnly && (
               <TouchableOpacity
                 onPress={() =>
                   onSeeAllFlyers(
@@ -419,7 +443,17 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               title="No flyers this week"
               subtitle="New flyers show up here as stores publish them."
             />
-          ) : noneInCategory ? (
+          ) : noneShown && favoritesOnly ? (
+            <CalloutCard
+              iconName="heart"
+              title={favoriteStores.stores.length === 0 ? 'No favourite stores yet' : 'Nothing from your favourites this week'}
+              subtitle={
+                favoriteStores.stores.length === 0
+                  ? 'Tap the heart on a flyer and its store shows up here.'
+                  : 'Their new flyers show up here as they are published.'
+              }
+            />
+          ) : noneShown ? (
             <CalloutCard
               iconName="newspaper"
               title={`Nothing in ${activeCategory?.name} this week`}
@@ -427,8 +461,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
             />
           ) : (
             <FlyerCarousel
-              // A new category starts at its first store.
-              key={activeCategory?.id ?? ALL_STORES_CATEGORY_ID}
+              // A new filter starts at its first store.
+              key={favoritesOnly ? 'favorites' : (activeCategory?.id ?? ALL_STORES_CATEGORY_ID)}
               flyers={dynamicFlyers.slice(0, CAROUSEL_LIMIT)}
               gutter={GUTTER}
               favorites={favorites}
@@ -453,7 +487,6 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 imageHeight={Math.round(
                   Math.min(TALL_IMAGE.max, Math.max(TALL_IMAGE.min, columnWidth * flyer.flyerAspectRatio)),
                 )}
-                deals={flyer.deals}
                 isFavorite={favorites.has(flyer.id)}
                 onToggleFavorite={() => toggleFavorite(flyer.id)}
                 onPress={() => openFlyer(flyer.id)}
@@ -512,9 +545,6 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               </Text>
             </View>
           )}
-
-          {/* Bottom space padding so scroll content clears the floating tab bar */}
-          <View style={styles.bottomDockSpacer} />
         </View>
       </ScreenWrapper>
     </View>
@@ -524,6 +554,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 // Grow small targets to 44pt.
 const CHIP_SLOP = { top: 10, bottom: 10, left: 4, right: 4 };
 const LINK_SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
+/** Space around the heart, filled when it is on. */
+const FAVORITES_ICON_INSET = 6;
 const LOCATION_SLOP = { top: 14, bottom: 14, left: 8, right: 4 };
 
 const useStyles = createThemedStyles((colors) => ({
@@ -536,7 +568,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   scrollContent: {
     paddingHorizontal: GUTTER,
-    paddingBottom: 40,
   },
   header: {
     paddingHorizontal: GUTTER,
@@ -624,11 +655,39 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.primaryDark,
   },
   categoriesSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginTop: 18,
     marginHorizontal: -GUTTER,
   },
+  // 44pt tall to tap, without making the row taller than its chips.
+  favoritesFilter: {
+    height: 44,
+    marginVertical: -spacing.sm,
+    // Puts the heart itself, not the circle around it, on the page margin.
+    paddingLeft: GUTTER - FAVORITES_ICON_INSET,
+    paddingRight: spacing.xs,
+    justifyContent: 'center',
+  },
+  favoritesIcon: {
+    padding: FAVORITES_ICON_INSET,
+    borderRadius: radii.full,
+  },
+  // The colours of the selected chip.
+  favoritesIconActive: {
+    backgroundColor: colors.primary,
+  },
+  categoriesDivider: {
+    width: 1,
+    height: spacing.xl,
+    backgroundColor: colors.textMuted,
+  },
+  categoriesScroll: {
+    flex: 1,
+  },
   categoriesContent: {
-    paddingHorizontal: GUTTER,
+    paddingLeft: spacing.md,
+    paddingRight: GUTTER,
     gap: spacing.sm,
   },
   categoryBadge: {
@@ -721,8 +780,5 @@ const useStyles = createThemedStyles((colors) => ({
     flex: 1,
     fontSize: 10,
     color: colors.textMutedDark,
-  },
-  bottomDockSpacer: {
-    height: 80,
   },
 }));

@@ -1,9 +1,10 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { createThemedStyles, settings, spacing, useTheme } from '../../theme';
+import { createThemedStyles, settings, spacing } from '../../theme';
 import { BrandLogo } from './BrandLogo';
 import { Icon, type IconName } from './Icon';
+import { ListCountIcon } from './ListCountIcon';
 
 interface HeaderButtonProps {
   icon: IconName;
@@ -11,10 +12,12 @@ interface HeaderButtonProps {
   accessibilityLabel: string;
   /** The side of the screen it sits on. Lines the icon, not its touch area, up with the content. */
   edge?: 'left' | 'right';
+  /** Defaults to the standard icon size. */
+  size?: number;
 }
 
 /** An icon in a header, in a 44pt touch area. */
-export const HeaderButton: React.FC<HeaderButtonProps> = ({ icon, onPress, accessibilityLabel, edge }) => {
+export const HeaderButton: React.FC<HeaderButtonProps> = ({ icon, onPress, accessibilityLabel, edge, size }) => {
   const styles = useStyles();
   return (
     <TouchableOpacity
@@ -24,7 +27,31 @@ export const HeaderButton: React.FC<HeaderButtonProps> = ({ icon, onPress, acces
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
-      <Icon name={icon} />
+      <Icon name={icon} size={size} />
+    </TouchableOpacity>
+  );
+};
+
+interface HeaderListButtonProps {
+  /** How many products are on the shopping list. */
+  count: number;
+  onPress: () => void;
+  disabled?: boolean;
+}
+
+/** Opens the shopping list, with the number of items on the icon. */
+export const HeaderListButton: React.FC<HeaderListButtonProps> = ({ count, onPress, disabled = false }) => {
+  const styles = useStyles();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.7}
+      style={styles.button}
+      accessibilityRole="button"
+      accessibilityLabel={`Shopping list, ${count} ${count === 1 ? 'item' : 'items'}`}
+    >
+      <ListCountIcon count={count} />
     </TouchableOpacity>
   );
 };
@@ -35,10 +62,9 @@ interface BackLinkProps {
   label: string;
 }
 
-/** A back chevron followed by the name of the screen it leads to. */
+/** The app's back button: a chevron followed by the name of the screen it leads to. */
 export const BackLink: React.FC<BackLinkProps> = ({ onPress, label }) => {
   const styles = useStyles();
-  const { colors } = useTheme();
   const fonts = useInterFonts();
   return (
     <TouchableOpacity
@@ -48,8 +74,10 @@ export const BackLink: React.FC<BackLinkProps> = ({ onPress, label }) => {
       accessibilityRole="button"
       accessibilityLabel={label === 'Back' ? 'Back' : `Back to ${label}`}
     >
-      <Icon name="chevron-left" color={colors.primary} />
-      <Text style={[styles.backText, fonts.semiBold]}>{label}</Text>
+      <Icon name="chevron-left" />
+      <Text style={[styles.backText, fonts.semiBold]} numberOfLines={1}>
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 };
@@ -120,6 +148,32 @@ export const TitleHeader: React.FC<TitleHeaderProps> = ({ onBack, backAccessibil
   );
 };
 
+interface PageHeaderProps {
+  title: string;
+  subtitle: string;
+  onBack: () => void;
+  /** The screen Back leads to. Plain "Back" when that varies. */
+  backLabel?: string;
+}
+
+/** Back and the logo, with a large title under them. The page brings the side margins. */
+export const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, onBack, backLabel = 'Back' }) => {
+  const styles = useStyles();
+  const fonts = useInterFonts();
+  return (
+    <View>
+      <View style={styles.pageRow}>
+        <BackLink onPress={onBack} label={backLabel} />
+        <BrandLogo height={32} />
+      </View>
+      <Text style={[styles.pageTitle, fonts.bold]} accessibilityRole="header" numberOfLines={2}>
+        {title}
+      </Text>
+      <Text style={[styles.pageSubtitle, fonts.regular]}>{subtitle}</Text>
+    </View>
+  );
+};
+
 /** From the edge of a touch area to the icon in it. */
 const ICON_INSET = 12;
 
@@ -139,6 +193,21 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: settings.type.tag,
     textAlign: 'center',
     color: colors.textMutedDark,
+  },
+  pageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    minHeight: 56,
+  },
+  pageTitle: { fontSize: settings.type.title, color: colors.primaryDark, marginTop: spacing.sm },
+  pageSubtitle: {
+    fontSize: settings.type.body,
+    lineHeight: 19,
+    color: colors.textMutedDark,
+    marginTop: spacing.xs,
+    marginBottom: spacing.lg,
   },
   titleRow: {
     flexDirection: 'row',
@@ -172,6 +241,6 @@ const useStyles = createThemedStyles((colors) => ({
   backText: {
     flexShrink: 1,
     fontSize: settings.type.row,
-    color: colors.primary,
+    color: colors.primaryDark,
   },
 }));

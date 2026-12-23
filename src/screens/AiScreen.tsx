@@ -44,7 +44,7 @@ import { AiEmptyArt } from '../components/ai/AiEmptyArt';
 import { AiEmptyState } from '../components/ai/AiEmptyState';
 import { AiResultsSkeleton } from '../components/ai/AiResultsSkeleton';
 import { AiSwipeDownArea, AiSwipeDownScrollView } from '../components/ai/AiSwipeDownArea';
-import { AiGlassBackButton } from '../components/ai/AiGlassBackButton';
+import { BackLink, HeaderButton, HeaderListButton } from '../components/ui/AppHeader';
 import { AiSendButton } from '../components/ai/AiSendButton';
 import { AiProductComparisonCard } from '../components/ai/AiProductComparisonCard';
 import { AiBasketCard } from '../components/ai/AiBasketCard';
@@ -66,7 +66,6 @@ import { aiEmblem, aiEmblemSize } from '../components/ai/aiResultsSvgs';
 import { mic } from '../components/ai/aiHomeSvgs';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { Icon } from '../components/ui/Icon';
-import { ListCountIcon } from '../components/ui/ListCountIcon';
 
 const { wordmark, resultsHeader, touchTarget, chips, dockedResults } = aiHome;
 const TRANSITION_EASING = Easing.bezier(...aiTransitionMotion.easing);
@@ -130,6 +129,8 @@ function summarize(search: SearchState): string {
 
 interface AiScreenProps {
   onBack: () => void;
+  /** The screen that Back on the home view leads to. */
+  backLabel: string;
   /** Opens the flyer a product was found in, with that product focused when it has a hotspot. */
   onViewFlyer: (flyerId: string, productId?: string) => void;
   /** Opens the shopping list. */
@@ -148,6 +149,7 @@ interface AiScreenProps {
 
 export const AiScreen: React.FC<AiScreenProps> = ({
   onBack,
+  backLabel,
   onViewFlyer,
   onOpenList,
   onOpenHistory,
@@ -946,33 +948,18 @@ export const AiScreen: React.FC<AiScreenProps> = ({
       {/* One header for both views. The added-products icon fades in with the results.
           The wordmark is drawn over its middle by the overlay below. */}
       <View style={[styles.headerRow, { top: insets.top }]} pointerEvents="box-none">
-        <AiGlassBackButton
-          onPress={handleHeaderBack}
-          accessibilityLabel={isResults ? 'Back to search' : 'Back to shopping'}
-        />
+        <BackLink onPress={handleHeaderBack} label={isResults ? 'Back' : backLabel} />
         <View style={styles.headerActions} pointerEvents="box-none">
           <Animated.View style={[styles.historyAction, historyStyle]}>
-            <TouchableOpacity
-              style={styles.headerButton}
-              activeOpacity={0.7}
+            <HeaderButton
+              icon="history"
+              size={iconSizes.header}
               onPress={handleOpenHistory}
-              accessibilityRole="button"
               accessibilityLabel="Search history"
-            >
-              <Icon name="history" size={iconSizes.header} color={colors.aiButton} />
-            </TouchableOpacity>
+            />
           </Animated.View>
           <Animated.View style={notesStyle} pointerEvents={showsList ? 'auto' : 'none'} aria-hidden={!showsList}>
-            <TouchableOpacity
-              style={styles.headerButton}
-              activeOpacity={0.7}
-              disabled={!showsList}
-              onPress={handleOpenList}
-              accessibilityRole="button"
-              accessibilityLabel={`Shopping list, ${listCount} ${listCount === 1 ? 'item' : 'items'}`}
-            >
-              <ListCountIcon count={listCount} />
-            </TouchableOpacity>
+            <HeaderListButton count={listCount} onPress={handleOpenList} disabled={!showsList} />
           </Animated.View>
         </View>
       </View>
@@ -1010,15 +997,9 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: aiHome.gutter,
     paddingVertical: spacing.sm,
   },
-  headerActions: { flexDirection: 'row' },
+  headerActions: { flexDirection: 'row', marginRight: -aiHome.headerActionsOutset },
   // On the home view it lies over the hidden list button, which still takes clicks on web.
   historyAction: { zIndex: 1 },
-  headerButton: {
-    width: touchTarget,
-    height: touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   logo: { position: 'absolute', top: 0, left: 0, width: wordmark.width, height: wordmark.height },
   logoImage: { width: wordmark.width, height: wordmark.height },
   sheetBody: {

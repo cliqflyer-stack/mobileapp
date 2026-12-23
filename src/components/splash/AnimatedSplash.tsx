@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, View } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -20,9 +20,13 @@ SplashScreen.preventAutoHideAsync().catch(() => {
   // Already hidden, or not supported on this platform.
 });
 
-// The logo's size and place match the native splash image on each platform.
+// The logo starts at the size and place of the native splash image on each platform, then zooms in.
+// It is laid out at its final size and scaled down to start with, so it ends up sharp.
 const IS_ANDROID = Platform.OS === 'android';
-const LOGO_WIDTH = IS_ANDROID ? splashMotion.androidLogoWidth : splashMotion.logoWidth;
+const NATIVE_LOGO_WIDTH = IS_ANDROID ? splashMotion.androidLogoWidth : splashMotion.logoWidth;
+const LOGO_WIDTH = NATIVE_LOGO_WIDTH * splashMotion.logoZoom;
+/** The scale at which the logo is exactly as big as in the native splash image. */
+const START_SCALE = 1 / splashMotion.logoZoom;
 /** How far above the exact center the logo sits. Android's native logo is centered. */
 const LOGO_LIFT = IS_ANDROID ? 0 : splashMotion.logoLift;
 const SCALE = LOGO_WIDTH / LOGO_VIEWBOX.width;
@@ -50,9 +54,9 @@ interface AnimatedSplashProps {
  * Launch screen. The first frame is identical to the native splash (lime background, complete
  * logo, leaning like the reference video, at the same size and position), so the hand-off is
  * invisible. On Android the logo is smaller and centered, because the system would crop a bigger
- * native one. The logo never moves or resizes. The square in the
- * logo's corner stays where it is and turns slowly and steadily, with a soft shadow that keeps
- * pointing the same way on screen, while faint doodles fade in on the background. Once the app is
+ * native one. From there the logo zooms in smoothly about its own center. The square in its corner
+ * turns slowly and steadily, with a soft shadow that keeps pointing the same way on screen, while
+ * faint doodles fade in on the background. With reduce motion on, nothing moves. Once the app is
  * ready and the minimum time has passed, the screen dissolves to reveal the app.
  */
 export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinished }) => {
@@ -65,6 +69,8 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
 
   /** Degrees turned since the start pose; loops every 90 because a square repeats. */
   const spin = useSharedValue(0);
+  /** START_SCALE -> 1: the logo zooms in. */
+  const zoom = useSharedValue(START_SCALE);
   /** 0 -> 1: the shadow and the background doodles appear. */
   const shadowIn = useSharedValue(0);
   const patternIn = useSharedValue(0);
@@ -98,6 +104,10 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
         -1,
         false,
       );
+      zoom.value = withTiming(1, {
+        duration: splashMotion.logoZoomDuration,
+        easing: Easing.bezier(...splashMotion.logoZoomEasing),
+      });
       shadowIn.value = withTiming(1, { duration: splashMotion.squareShadowIn, easing: Easing.out(Easing.quad) });
       patternIn.value = withTiming(1, { duration: splashMotion.patternIn, easing: Easing.out(Easing.quad) });
     }
@@ -106,7 +116,7 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
       reduceMotion ? splashMotion.minVisibleReducedMotion : splashMotion.minVisible,
     );
     return () => clearTimeout(timer);
-  }, [started, reduceMotion, spin, shadowIn, patternIn]);
+  }, [started, reduceMotion, spin, zoom, shadowIn, patternIn]);
 
   const finish = useCallback(() => onFinished(), [onFinished]);
 
@@ -119,6 +129,11 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
   }, [ready, minElapsed, opacity, finish]);
 
   const rootStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  // Turns and grows about the logo's own center, taking the square and its shadow along.
+  const logoStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${-splashMotion.logoTilt}deg` }, { scale: zoom.value }],
+  }));
 
   const squareStyle = useAnimatedStyle(() => {
     const angle = START_ANGLE + spin.value;
@@ -154,7 +169,7 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
     >
       <SplashPattern progress={patternIn} />
 
-      <View style={styles.logo}>
+      <Animated.View style={[styles.logo, logoStyle]}>
         <Svg
           width={LOGO_WIDTH}
           height={LOGO_HEIGHT}
@@ -169,7 +184,7 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
         </Svg>
 
         <Animated.View pointerEvents="none" style={[styles.square, squareStyle]} />
-      </View>
+      </Animated.View>
     </Animated.View>
   );
 };
@@ -192,8 +207,6 @@ const useStyles = createThemedStyles((colors) => ({
   logo: {
     width: LOGO_WIDTH,
     height: LOGO_HEIGHT,
-    // Turns about its own center, taking the square and its shadow along.
-    transform: [{ rotate: `${-splashMotion.logoTilt}deg` }],
   },
   square: {
     position: 'absolute',

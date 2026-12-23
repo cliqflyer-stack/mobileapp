@@ -14,6 +14,8 @@ export interface DynamicDeal {
   storeName: string;
   /** The store's category, null when it has none. */
   categoryId: string | null;
+  /** The store chain, null when the deal names none. */
+  merchantId: string | null;
 }
 
 export interface Category {
@@ -73,20 +75,6 @@ function largestDiscount(hotspots: any[]): number {
   return best;
 }
 
-/** Up to three priced products from a flyer's hotspots, one chip per product. */
-function mapFlyerDeals(hotspots: any[]): NonNullable<StoreFlyer['deals']> {
-  const deals = new Map<string, { title: string; price: string }>();
-  for (const { product } of hotspots) {
-    if (deals.size === 3) break;
-    if (!product?.name || product.offerPrice == null) continue;
-    const price = Number(product.offerPrice);
-    if (Number.isFinite(price)) {
-      deals.set(product.id, { title: product.name, price: `$${price.toFixed(2)}` });
-    }
-  }
-  return [...deals.values()];
-}
-
 /** Every product on a flyer, once each. */
 function mapFlyerProducts(hotspots: any[]): FlyerProduct[] {
   const products = new Map<string, FlyerProduct>();
@@ -121,7 +109,6 @@ function mapFlyers(data: unknown): StoreFlyer[] {
     flyerDate: item.subtitle || 'Weekly flyer',
     flyerImage: { uri: resolveMediaUri(item.flyerImageUrl) },
     flyerAspectRatio: item.aspectRatio || 1.7778, // Standard 9:16 vertical mobile aspect ratio
-    deals: mapFlyerDeals(item.hotspots || []),
     products: mapFlyerProducts(item.hotspots || []),
     discountPercent: largestDiscount(item.hotspots || []),
     hotspots: (item.hotspots || []).map((h: any) => ({
@@ -263,6 +250,7 @@ function mapDeals(data: unknown): DynamicDeal[] {
     imageUrl: resolveMediaUri(d.imageUrl),
     storeName: d.merchant?.name || '',
     categoryId: d.merchant?.categoryId ?? null,
+    merchantId: d.merchantId ?? null,
   }));
 }
 

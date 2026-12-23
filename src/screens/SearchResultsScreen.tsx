@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedStatusBar } from '../components/ui/ThemedStatusBar';
+import { HeaderButton } from '../components/ui/AppHeader';
 import { Icon } from '../components/ui/Icon';
 import { FilterSheet, SortSheet } from '../components/search/DealFilterSheets';
 import { OfferCard } from '../components/search/OfferCard';
@@ -128,15 +129,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <ThemedStatusBar />
       <View style={styles.bar}>
-        <TouchableOpacity
-          onPress={onBack}
-          activeOpacity={0.7}
-          style={styles.back}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Icon name="chevron-left" size={iconSizes.standard} color={colors.primaryDark} />
-        </TouchableOpacity>
+        <HeaderButton icon="chevron-left" onPress={onBack} accessibilityLabel="Back" />
         <View style={styles.field}>
           <TouchableOpacity
             onPress={() => onEditQuery(query)}
@@ -312,12 +305,6 @@ const useStyles = createThemedStyles((colors) => ({
     paddingRight: sizes.resultsGutter,
     paddingLeft: spacing.xs,
     paddingVertical: spacing.sm,
-  },
-  back: {
-    width: sizes.touch,
-    height: sizes.touch,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   field: {
     ...shadows.card,
