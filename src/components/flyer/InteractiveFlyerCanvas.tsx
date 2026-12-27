@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutChangeEvent, Platform, Text, TouchableOpacity, View } from 'react-native';
+import React, { createContext, memo, useCallback, useEffect, useRef, useState } from 'react';
+import { LayoutChangeEvent, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   GestureDetector,
   GestureHandlerRootView,
@@ -10,6 +10,7 @@ import {
 import Animated, {
   cancelAnimation,
   Easing,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withDecay,
@@ -20,7 +21,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { Icon } from '../ui/Icon';
 import { CachedImage } from '../ui/CachedImage';
-import { Hotspot } from '../../data/flyerData';
+import type { Hotspot, Product } from '../../data/flyerData';
 import { createThemedStyles, flyerSwipeMotion, useTheme, iconSizes } from '../../theme';
 import type { FlyerSwipe } from './FlyerPager';
 import { SketchedCircle } from './SketchedCircle';
@@ -34,8 +35,8 @@ interface InteractiveFlyerCanvasProps {
   selectedHotspotIds: readonly string[];
   /** A tap on a product or its ring. */
   onToggleHotspot: (hotspotId: string) => void;
-  /** Product name for screen readers. */
-  getHotspotLabel?: (hotspot: Hotspot) => string | undefined;
+  /** The flyer's products by ID, whose names screen readers say. Undefined until they have loaded. */
+  products?: Readonly<Record<string, Product>>;
   /** Product to zoom in on when the flyer opens, as when arriving from a search result. */
   focusHotspotId?: string;
   /** Product whose details are open; it is kept above the details sheet. */
@@ -70,6 +71,51 @@ const WHEEL_REST_MS = 160;
 const FOCUS_DELAY_MS = 300;
 const FOCUS_TIMING = { duration: 450, easing: Easing.out(Easing.cubic) };
 
+interface HotspotTargetProps {
+  hotspot: Hotspot;
+  name: string;
+  selected: boolean;
+  onPress: (hotspotId: string) => void;
+}
+
+/** The touch area of one product. A flyer can have many, so only those that change are drawn again. */
+const HotspotTarget = memo(function HotspotTarget({ hotspot, name, selected, onPress }: HotspotTargetProps) {
+  const styles = useStyles();
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={() => onPress(hotspot.id)}
+      style={[
+        styles.hotspotTouchArea,
+        {
+          left: `${hotspot.x * 100}%`,
+          top: `${hotspot.y * 100}%`,
+          width: `${hotspot.width * 100}%`,
+          height: `${hotspot.height * 100}%`,
+        },
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={selected ? `Remove circle from ${name}` : `Circle ${name}`}
+    >
+      {/* Subtle indicator to show products are interactive */}
+      <View style={styles.hotspotCenterDot} />
+    </TouchableOpacity>
+  );
+});
+
+interface RingProps {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** A hand-drawn marker ring on a selected product. */
+const Ring = memo(function Ring({ left, top, width, height }: RingProps) {
+  return <SketchedCircle width={width} height={height} style={{ left, top }} />;
+});
+
 /**
  * The flyer as a photo-style viewer: drag to move around it, pinch to zoom, tap a product to
  * circle it. While it fits the screen, a sideways swipe goes to the next or previous flyer. On the
@@ -81,7 +127,7 @@ export const InteractiveFlyerCanvas: React.FC<InteractiveFlyerCanvasProps> = ({
   hotspots,
   selectedHotspotIds,
   onToggleHotspot,
-  getHotspotLabel,
+  products,
   focusHotspotId,
   activeHotspotId,
   bottomInset,
@@ -360,6 +406,15 @@ export const InteractiveFlyerCanvas: React.FC<InteractiveFlyerCanvasProps> = ({
     };
   }, [size, aspectRatio, bottomInset, tailHeight, scale, x, y]);
 
+  // The full-size picture takes tens of megabytes, so it is only loaded for a flyer being zoomed.
+  const [zoomed, setZoomed] = useState(false);
+  useAnimatedReaction(
+    () => scale.get() > FIT_SCALE,
+    (now, before) => {
+      if (now && !before) scheduleOnRN(setZoomed, true);
+    },
+  );
+
   const contentStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }],
   }));
@@ -368,9 +423,14 @@ export const InteractiveFlyerCanvas: React.FC<InteractiveFlyerCanvasProps> = ({
     transform: [{ translateY: y.value + canvasHeight * scale.value }],
   }));
 
-  const toggle = (hotspotId: string) => {
-    if (!dragged.current) onToggleHotspot(hotspotId);
-  };
+  // Stays the same function, so that a change to the list does not redraw every product.
+  const latest = useRef({ active, onToggleHotspot });
+  useEffect(() => {
+    latest.current = { active, onToggleHotspot };
+  });
+  const toggle = useCallback((hotspotId: string) => {
+    if (!dragged.current && latest.current.active) latest.current.onToggleHotspot(hotspotId);
+  }, []);
   const tap = useCallback((action: () => void) => {
     if (!dragged.current) action();
   }, []);
@@ -412,13 +472,23 @@ export const InteractiveFlyerCanvas: React.FC<InteractiveFlyerCanvasProps> = ({
                   contentStyle,
                 ]}
               >
-                {/* The Flyer Image, decoded at full size so it stays sharp when zoomed */}
+                {/* The flyer at screen size, the one in view before its neighbours */}
                 <CachedImage
                   source={flyerImage}
                   style={styles.flyerImage}
                   contentFit="cover"
-                  allowDownscaling={false}
+                  priority={active ? 'high' : 'low'}
                 />
+                {/* Over it at full size, so it is sharp when zoomed. Browsers always use full size. */}
+                {zoomed && active && Platform.OS !== 'web' ? (
+                  <CachedImage
+                    source={flyerImage}
+                    style={styles.sharpImage}
+                    contentFit="cover"
+                    allowDownscaling={false}
+                    accessible={false}
+                  />
+                ) : null}
 
                 {/* A ring's margin removes it too. It sits under the hotspots, so a neighbouring
                     product still wins where the two overlap. */}
@@ -433,44 +503,18 @@ export const InteractiveFlyerCanvas: React.FC<InteractiveFlyerCanvasProps> = ({
                 ))}
 
                 {/* Tap Targets / Hotspots */}
-                {hotspots.map((hotspot) => {
-                  const isSelected = selectedHotspotIds.includes(hotspot.id);
-                  const name = getHotspotLabel?.(hotspot) ?? 'product';
-                  return (
-                    <TouchableOpacity
-                      key={hotspot.id}
-                      activeOpacity={0.85}
-                      onPress={() => toggle(hotspot.id)}
-                      disabled={!active}
-                      style={[
-                        styles.hotspotTouchArea,
-                        {
-                          left: `${hotspot.x * 100}%`,
-                          top: `${hotspot.y * 100}%`,
-                          width: `${hotspot.width * 100}%`,
-                          height: `${hotspot.height * 100}%`,
-                        },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isSelected }}
-                      accessibilityLabel={
-                        isSelected ? `Remove circle from ${name}` : `Circle ${name}`
-                      }
-                    >
-                      {/* Subtle pulsing indicator to show products are interactive */}
-                      <View style={styles.hotspotCenterDot} />
-                    </TouchableOpacity>
-                  );
-                })}
-
-                {/* A hand-drawn marker ring on each selected product */}
-                {rings.map(({ id, bounds }) => (
-                  <SketchedCircle
-                    key={`sketch-${id}`}
-                    width={bounds.width}
-                    height={bounds.height}
-                    style={{ left: bounds.left, top: bounds.top }}
+                {hotspots.map((hotspot) => (
+                  <HotspotTarget
+                    key={hotspot.id}
+                    hotspot={hotspot}
+                    name={products?.[hotspot.productId]?.name ?? 'product'}
+                    selected={selectedHotspotIds.includes(hotspot.id)}
+                    onPress={toggle}
                   />
+                ))}
+
+                {rings.map(({ id, bounds }) => (
+                  <Ring key={`sketch-${id}`} {...bounds} />
                 ))}
               </Animated.View>
             )}
@@ -530,6 +574,9 @@ const useStyles = createThemedStyles((colors) => ({
   flyerImage: {
     width: '100%',
     height: '100%',
+  },
+  sharpImage: {
+    ...StyleSheet.absoluteFill,
   },
   ringTouchArea: {
     position: 'absolute',

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import {
   AccessibilityInfo,
   Alert,
@@ -154,6 +154,13 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
   const headerOpacity = useSharedValue<number>(1);
   const headerStyle = useAnimatedStyle(() => ({ opacity: headerOpacity.get() }));
 
+  // Stays the same function, so that the flyers under each page are not drawn again with it.
+  const latestOpenFlyer = useRef(onOpenFlyer);
+  useEffect(() => {
+    latestOpenFlyer.current = onOpenFlyer;
+  });
+  const openSimilar = useCallback((id: string, ids: string[]) => latestOpenFlyer.current(id, ids), []);
+
   const detail = flyerId ? loaded[flyerId] : undefined;
   // The list knows the picture and the store, enough to show while the products load.
   const flyer = detail?.flyer ?? siblings[at];
@@ -275,21 +282,7 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
 
   const discoverMore = (page: StoreFlyer) => {
     const similar = similarTo(page);
-    if (similar.length === 0) return null;
-    // Swiping from the one opened leads back to this flyer too.
-    const listIds = [page.id, ...similar.map((f) => f.id)];
-    return (
-      <DiscoverMore
-        flyers={similar}
-        favorites={new Set(similar.filter((f) => favoriteStores.has(f.merchantId)).map((f) => f.id))}
-        onToggleFavorite={(id) => {
-          const other = similar.find((f) => f.id === id);
-          const otherStore = other && favoriteFromFlyer(other);
-          if (otherStore) favoriteStores.toggle(otherStore);
-        }}
-        onFlyerPress={(id) => onOpenFlyer(id, listIds)}
-      />
-    );
+    return similar.length > 0 ? <DiscoverMore flyers={similar} flyerId={page.id} onOpenFlyer={openSimilar} /> : null;
   };
 
   const findStores = () => {
@@ -390,7 +383,7 @@ export const StoreFlyerScreen: React.FC<StoreFlyerScreenProps> = ({
                     hotspots={hotspots}
                     selectedHotspotIds={hotspots.filter((h) => list.has(h.productId)).map((h) => h.id)}
                     onToggleHotspot={toggleHotspot}
-                    getHotspotLabel={(hotspot) => loaded[page.id]?.products[hotspot.productId]?.name}
+                    products={loaded[page.id]?.products}
                     focusHotspotId={active ? focusHotspotId : undefined}
                     activeHotspotId={active ? activeId : null}
                     bottomInset={active ? bottomInset : restingInset}

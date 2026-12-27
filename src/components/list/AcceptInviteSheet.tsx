@@ -89,7 +89,8 @@ export const AcceptInviteSheet: React.FC<AcceptInviteSheetProps> = ({
       visible
       title="Combine your shopping lists"
       // Not while the lists are being combined: the answer decides what this phone shows.
-      onClose={accepting ? () => undefined : onClose}
+      locked={accepting}
+      onClose={onClose}
       footer={
         <View style={styles.actions}>
           {problem ? <FormMessage tone="error" message={problem.message} /> : null}

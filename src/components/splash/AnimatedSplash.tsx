@@ -4,6 +4,7 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
@@ -20,6 +21,10 @@ SplashScreen.preventAutoHideAsync().catch(() => {
   // Already hidden, or not supported on this platform.
 });
 
+// Android would fade the native splash out over this overlay, whose logo is growing meanwhile: it
+// would seem to jump to a bigger size once the native one is gone. Without the fade there is one logo.
+if (Platform.OS === 'android') SplashScreen.setOptions({ duration: 0 });
+
 // The logo starts at the size and place of the native splash image on each platform, then zooms in.
 // It is laid out at its final size and scaled down to start with, so it ends up sharp.
 const IS_ANDROID = Platform.OS === 'android';
@@ -27,6 +32,8 @@ const NATIVE_LOGO_WIDTH = IS_ANDROID ? splashMotion.androidLogoWidth : splashMot
 const LOGO_WIDTH = NATIVE_LOGO_WIDTH * splashMotion.logoZoom;
 /** The scale at which the logo is exactly as big as in the native splash image. */
 const START_SCALE = 1 / splashMotion.logoZoom;
+/** Nothing moves until the native splash is out of the way. */
+const MOTION_DELAY = IS_ANDROID ? splashMotion.androidHandover : 0;
 /** How far above the exact center the logo sits. Android's native logo is centered. */
 const LOGO_LIFT = IS_ANDROID ? 0 : splashMotion.logoLift;
 const SCALE = LOGO_WIDTH / LOGO_VIEWBOX.width;
@@ -99,21 +106,33 @@ export const AnimatedSplash: React.FC<AnimatedSplashProps> = ({ ready, onFinishe
       patternIn.value = 1;
     } else {
       // Constant speed, restarting every quarter turn (which looks identical).
-      spin.value = withRepeat(
-        withTiming(90, { duration: splashMotion.squareSpinPeriod, easing: Easing.linear }),
-        -1,
-        false,
+      spin.value = withDelay(
+        MOTION_DELAY,
+        withRepeat(
+          withTiming(90, { duration: splashMotion.squareSpinPeriod, easing: Easing.linear }),
+          -1,
+          false,
+        ),
       );
-      zoom.value = withTiming(1, {
-        duration: splashMotion.logoZoomDuration,
-        easing: Easing.bezier(...splashMotion.logoZoomEasing),
-      });
-      shadowIn.value = withTiming(1, { duration: splashMotion.squareShadowIn, easing: Easing.out(Easing.quad) });
-      patternIn.value = withTiming(1, { duration: splashMotion.patternIn, easing: Easing.out(Easing.quad) });
+      zoom.value = withDelay(
+        MOTION_DELAY,
+        withTiming(1, {
+          duration: splashMotion.logoZoomDuration,
+          easing: Easing.bezier(...splashMotion.logoZoomEasing),
+        }),
+      );
+      shadowIn.value = withDelay(
+        MOTION_DELAY,
+        withTiming(1, { duration: splashMotion.squareShadowIn, easing: Easing.out(Easing.quad) }),
+      );
+      patternIn.value = withDelay(
+        MOTION_DELAY,
+        withTiming(1, { duration: splashMotion.patternIn, easing: Easing.out(Easing.quad) }),
+      );
     }
     const timer = setTimeout(
       () => setMinElapsed(true),
-      reduceMotion ? splashMotion.minVisibleReducedMotion : splashMotion.minVisible,
+      reduceMotion ? splashMotion.minVisibleReducedMotion : splashMotion.minVisible + MOTION_DELAY,
     );
     return () => clearTimeout(timer);
   }, [started, reduceMotion, spin, zoom, shadowIn, patternIn]);

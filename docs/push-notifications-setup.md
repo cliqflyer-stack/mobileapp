@@ -118,7 +118,7 @@ When it finishes, open the link on an Android phone and install the APK. It inst
 ## Step 7: Check that the phone can register
 
 1. Open the new app and **sign in**.
-2. Open a product on a flyer and tap the **eye** to watch it.
+2. Open a product on a flyer, pull its details up and tap **Add to watch list**.
 3. Go to your list, open the watch list and tap the **bell** on that product.
 4. Tap **Allow** when Android asks about notifications.
 
@@ -134,7 +134,7 @@ This does not test the key from Step 5. Only a real alert arriving on the phone 
 3. Paste the token, write a title and a message, and click **Send a Notification**.
 4. Test with the app open, in the background and closed.
 
-Do not set `PRICE_ALERTS_ENABLED=true` on the server yet. That starts real alerts for everyone, and it is the last launch step.
+The **Price drop alerts** switch in Account stops alerts on that phone only. Bells keep their setting, and turning a bell on switches the phone's alerts on again.
 
 ## Android checklist
 
@@ -236,7 +236,7 @@ On <https://developer.apple.com/account>, open **Membership details** and copy t
 
 # Last step: turn real alerts on
 
-Only after the test alerts work and the release 1 fixes are live:
+This is already set on the server (checked 2026-12-27). Alerts go out between 9:00 and 20:00 Toronto time, for prices in the shopper's own city, as one notification per phone. To set it up again:
 
 1. Set `PRICE_ALERTS_ENABLED=true` in `/etc/flip/override.env` on the server.
 2. Restart the API: `sudo systemctl restart flip-api`.

@@ -45,6 +45,7 @@ import { FavoriteStoresProvider } from './src/context/FavoriteStoresContext';
 import { SearchHistoryProvider } from './src/context/SearchHistoryContext';
 import { WatchlistProvider } from './src/context/WatchlistContext';
 import { WatchWordsProvider } from './src/context/WatchWordsContext';
+import { authApi } from './src/services/authApi';
 import { onPriceAlertOpened, syncPushDevice } from './src/services/push';
 import { City, loadSavedCity, locationName, restoreCityForUser } from './src/services/location';
 import { SessionUser } from './src/services/session';
@@ -146,7 +147,7 @@ export default function App() {
 function AppShell() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { status: authStatus, user } = useAuth();
+  const { status: authStatus, user, updateUser } = useAuth();
   const [ready, setReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
   // The first-time tour is running, or starts when the splash is gone.
@@ -234,6 +235,12 @@ function AppShell() {
     openFlyer(flyerId, link.productId);
   }, [openFlyer]);
 
+  // An alert about several products: the watch list shows them together.
+  const openWatchList = useCallback(() => {
+    setListTab('watch');
+    dispatch(navRef.current.stack.includes('list') ? { type: 'popTo', screen: 'list' } : { type: 'push', screen: 'list' });
+  }, []);
+
   // An invitation: show it on top of the list it is about. Nothing changes until it is accepted.
   const openListInvite = useCallback((token: string) => {
     setInviteToken(token);
@@ -302,8 +309,11 @@ function AppShell() {
   // A tapped price alert opens the product, also when it is what started the app.
   useEffect(() => {
     if (!ready) return;
-    return onPriceAlertOpened((link) => void openDealLink(link));
-  }, [ready, openDealLink]);
+    return onPriceAlertOpened((target) => {
+      if (target.kind === 'watchlist') openWatchList();
+      else void openDealLink(target);
+    });
+  }, [ready, openDealLink, openWatchList]);
 
   // Something else opened over Explore, such as a link: the tour makes way, and is not counted as seen.
   if (tourOn && splashDone && screen !== 'explore') setTourOn(false);
@@ -318,6 +328,24 @@ function AppShell() {
   useEffect(() => {
     if (authStatus === 'signedIn' && userId) void syncPushDevice();
   }, [authStatus, userId]);
+
+  // The account follows the city in use, also one picked before signing in: price alerts are for
+  // that city. When it fails, the next launch tries again.
+  const cityId = savedCity?.id;
+  const accountCityId = user?.preferredCityId;
+  useEffect(() => {
+    if (authStatus !== 'signedIn' || !userId || !cityId || cityId === accountCityId) return;
+    let active = true;
+    authApi
+      .setCity(cityId)
+      .then(({ user: saved }) => {
+        if (active) updateUser(saved);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [authStatus, userId, cityId, accountCityId, updateUser]);
 
   // Signed in (or registered): remember their city, then close the sign-in flow. That cuts the
   // stack back to the screen that opened it, so Back can never return to a login screen.

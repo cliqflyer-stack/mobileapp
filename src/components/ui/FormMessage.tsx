@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { View, Text, ViewStyle } from 'react-native';
 import { Icon } from './Icon';
-import { radii, spacing, useTheme, type Palette } from '../../theme';
+import { createThemedStyles, radii, spacing, useTheme, type Palette } from '../../theme';
 
 interface FormMessageProps {
   tone: 'error' | 'success' | 'info';
@@ -18,6 +18,7 @@ const tones = (colors: Palette) =>
 
 /** An inline status banner. Announced by screen readers when it appears. */
 export const FormMessage: React.FC<FormMessageProps> = ({ tone, message, style }) => {
+  const styles = useStyles();
   const { colors } = useTheme();
   const t = tones(colors)[tone];
   return (
@@ -32,7 +33,7 @@ export const FormMessage: React.FC<FormMessageProps> = ({ tone, message, style }
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   container: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -46,4 +47,4 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '500',
   },
-});
+}));

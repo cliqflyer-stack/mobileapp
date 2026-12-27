@@ -65,9 +65,13 @@ export function parseAppLink(url: string | null, dealHosts: readonly string[]): 
   return null;
 }
 
+/** What a price alert is about: one product, or several, which the watch list shows together. */
+export type AlertTarget = Extract<AppLink, { kind: 'flyer' }> | { kind: 'watchlist' };
+
 /** Where a tapped price alert leads. Its data comes from outside the app, so it is checked like a link. */
-export function parseAlertData(data: unknown): Extract<AppLink, { kind: 'flyer' }> | null {
-  const { flyerId, productId } = (data ?? {}) as Record<string, unknown>;
+export function parseAlertData(data: unknown): AlertTarget | null {
+  const { flyerId, productId, view } = (data ?? {}) as Record<string, unknown>;
+  if (view === 'watchlist') return { kind: 'watchlist' };
   if (typeof flyerId !== 'string' || !ID_RE.test(flyerId)) return null;
   return {
     kind: 'flyer',

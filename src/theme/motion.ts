@@ -25,6 +25,8 @@ export const splashMotion = {
    * `imageWidth` 288). The zoom starts from this size, so nothing jumps.
    */
   androidLogoWidth: 180,
+  /** Android: the native splash takes a few frames to go away. The logo holds still that long. */
+  androidHandover: 100,
   /**
    * The whole logo (wordmark, "the" and square) leans this many degrees, counter-clockwise, like
    * the reference video. The native splash image is drawn with the same lean; change both.
@@ -108,6 +110,20 @@ export const flyerSwipeMotion = {
   headerFade: 220,
   headerDim: 0.35,
   controlsFade: 160,
+} as const;
+
+/** Motion tokens for the shared bottom sheet. It moves like the product details on a flyer. */
+export const bottomSheetMotion = {
+  /** Never past its resting place, where the page would show under the sheet. */
+  openSpring: { damping: 25, stiffness: 320, mass: 1, overshootClamping: true },
+  closeDuration: 220,
+  /** The page behind darkening. */
+  scrimFade: 220,
+  /** A touch on the top of the sheet must move this many points down before the sheet follows it. */
+  swipeSlop: 6,
+  /** Letting go past this share of its height, or faster than this many points a second, closes it. */
+  closeShare: 0.3,
+  closeVelocity: 800,
 } as const;
 
 /** Motion tokens for the store sheet on the map: sliding in and out, and being swiped down to close. */

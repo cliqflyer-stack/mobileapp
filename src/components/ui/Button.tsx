@@ -6,7 +6,8 @@ import { Icon, type IconName } from './Icon';
 import { googleMark } from './googleMark';
 import { createThemedStyles, iconSizes, radii, settings, spacing, useTheme } from '../../theme';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'social' | 'outline' | 'danger' | 'text';
+/** `selected` is for something that is switched on, like the lime tick of the shopping list. */
+export type ButtonVariant = 'primary' | 'secondary' | 'social' | 'outline' | 'selected' | 'danger' | 'text';
 
 interface ButtonProps {
   label: string;
@@ -17,8 +18,6 @@ interface ButtonProps {
   /** `card` is the squarer button of the settings screens; the default is a pill. */
   shape?: 'pill' | 'card';
   iconName?: IconName;
-  /** Fills the icon, to show something is switched on. */
-  iconFilled?: boolean;
   /** A chevron before the label, on the button that moves a flow forward. */
   showArrow?: boolean;
   socialType?: 'facebook' | 'google' | 'apple' | 'email';
@@ -35,7 +34,6 @@ export const Button: React.FC<ButtonProps> = ({
   textStyle,
   shape = 'pill',
   iconName,
-  iconFilled,
   showArrow = false,
   socialType,
   loading = false,
@@ -45,7 +43,8 @@ export const Button: React.FC<ButtonProps> = ({
   const styles = useStyles();
   const { colors } = useTheme();
   const isDanger = variant === 'danger';
-  const ink = variant === 'primary' || isDanger ? colors.textInverse : colors.primary;
+  const isSelected = variant === 'selected';
+  const ink = variant === 'primary' || isDanger ? colors.textInverse : isSelected ? colors.textOnLime : colors.primary;
   const isSecondary = variant === 'secondary';
   const isSocial = variant === 'social';
   const isOutline = variant === 'outline';
@@ -113,6 +112,7 @@ export const Button: React.FC<ButtonProps> = ({
         isSecondary && styles.secondary,
         isSocial && styles.social,
         isOutline && styles.outline,
+        isSelected && styles.selected,
         disabled && styles.disabled,
         style,
       ]}
@@ -127,7 +127,6 @@ export const Button: React.FC<ButtonProps> = ({
             <Icon
               name={iconName ?? 'chevron-right'}
               color={ink}
-              filled={iconFilled}
               style={styles.leadingIcon}
             />
           ) : null}
@@ -189,6 +188,12 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: 'transparent',
     borderWidth: 1.5,
     borderColor: colors.primary,
+  },
+  // The outline keeps its width, so switching between the two moves nothing.
+  selected: {
+    backgroundColor: colors.accentLime,
+    borderWidth: 1.5,
+    borderColor: colors.accentLime,
   },
   textButton: {
     paddingVertical: 12,

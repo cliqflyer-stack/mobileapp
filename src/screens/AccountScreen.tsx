@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSearchHistory } from '../context/SearchHistoryContext';
 import { useShoppingList } from '../context/ShoppingListContext';
 import { useInterFonts } from '../hooks/useInterFonts';
+import { usePriceAlertsSwitch } from '../hooks/usePriceAlertsSwitch';
 import { confirmAction } from '../services/feedback';
 import { clearRecentSearches } from '../services/recentSearches';
 import { APP_VERSION, canEmailSupport, emailSupport } from '../services/support';
@@ -49,6 +50,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   const [notice, setNotice] = useState<{ task: Task; tone: 'success' | 'error'; message: string } | null>(null);
 
   const signedIn = status === 'signedIn' && user !== null;
+  const alerts = usePriceAlertsSwitch(signedIn);
   const initial = (user?.name || user?.email || '?').trim().charAt(0).toUpperCase();
 
   /** Runs one task at a time and shows how it went under its row. A null message says nothing. */
@@ -112,9 +114,15 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
     notice?.task === task ? <FormMessage tone={notice.tone} message={notice.message} style={styles.notice} /> : null;
 
   return (
-    <ScreenWrapper clearsTabBar contentContainerStyle={styles.content}>
-      <AppHeader caption="Your preferences" />
-
+    <ScreenWrapper
+      clearsTabBar
+      contentContainerStyle={styles.content}
+      header={
+        <View style={styles.header}>
+          <AppHeader caption="Your preferences" />
+        </View>
+      }
+    >
       {signedIn ? (
         <>
           <View style={styles.profile} accessible>
@@ -170,6 +178,19 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
           onPress={onChangeCity}
         />
       </SettingsGroup>
+
+      {alerts.available ? (
+        <SettingsGroup title="Notifications">
+          <SettingsRow
+            icon="bell"
+            title="Price drop alerts"
+            subtitle="On this phone, for products with the bell on"
+            on={alerts.on}
+            busy={alerts.busy}
+            onPress={() => void alerts.toggle()}
+          />
+        </SettingsGroup>
+      ) : null}
 
       <SettingsGroup title="Appearance">
         <SettingsRow
@@ -252,6 +273,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 };
 
 const useStyles = createThemedStyles((colors) => ({
+  header: { paddingHorizontal: settings.gutter },
   content: { paddingHorizontal: settings.gutter },
   profile: {
     flexDirection: 'row',

@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   Animated,
   PanResponder,
-  Platform,
   Easing,
   ScrollView,
   Linking,
@@ -14,6 +13,7 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CachedImage } from '../ui/CachedImage';
 import { Icon } from '../ui/Icon';
 import { Product, LegalLinks } from '../../data/flyerData';
@@ -36,7 +36,8 @@ interface ProductBottomSheetProps {
 
 /**
  * Snap points (fractions of the screen height):
- *  - COLLAPSED: 35% of the screen visible on open (summary: image, price, web url or share)
+ *  - COLLAPSED: 35% of the screen visible on open (summary: image, price, web url or share), or
+ *               more when the summary needs it to stay clear of the phone's navigation bar
  *  - EXPANDED:  as tall as the details, so the policy links show without scrolling, up to 90%
  * The sheet itself is 90% tall; translateY moves it between snap points.
  */
@@ -45,8 +46,8 @@ export const COLLAPSED_VISIBLE_FRACTION = 0.35;
 /** Line between the actions and the details. */
 const DETAILS_BORDER = 1;
 const MAX_VISIBLE_FRACTION = 0.9;
-/** Space under the details, clear of the home indicator. */
-const SHEET_BOTTOM_PADDING = Platform.OS === 'ios' ? 34 : 20;
+/** Space under the details where the phone has no home indicator or navigation bar. */
+const MIN_BOTTOM_PADDING = 20;
 
 export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   product,
@@ -62,7 +63,15 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   const { colors } = useTheme();
   const { height: screenHeight } = useWindowDimensions();
   const sheetHeight = Math.round(screenHeight * MAX_VISIBLE_FRACTION);
-  const COLLAPSED_Y = sheetHeight - Math.round(screenHeight * COLLAPSED_VISIBLE_FRACTION);
+  const { bottom: safeBottom } = useSafeAreaInsets();
+  const bottomPadding = Math.max(safeBottom, MIN_BOTTOM_PADDING);
+  /** From the top of the sheet to under the actions, once laid out. */
+  const [summaryHeight, setSummaryHeight] = useState(0);
+  const collapsedVisible = Math.min(
+    sheetHeight,
+    Math.max(Math.round(screenHeight * COLLAPSED_VISIBLE_FRACTION), Math.ceil(summaryHeight + safeBottom)),
+  );
+  const COLLAPSED_Y = sheetHeight - collapsedVisible;
   const HIDDEN_Y = sheetHeight;
   /** The latest snap points, for the drag handlers, which are created only once. */
   const snapY = useRef({ collapsed: COLLAPSED_Y, hidden: HIDDEN_Y });
@@ -102,7 +111,7 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
   /** Fits the expanded sheet to its details. Longer ones than the sheet can hold scroll. */
   const fitToDetails = () => {
     if (detailsTop.current === 0 || detailsHeight.current === 0) return;
-    const needed = detailsTop.current + detailsHeight.current + DETAILS_BORDER + SHEET_BOTTOM_PADDING;
+    const needed = detailsTop.current + detailsHeight.current + DETAILS_BORDER + bottomPadding;
     const next = Math.min(COLLAPSED_Y, Math.max(0, Math.floor(sheetHeight - needed)));
     if (next === expandedY.current) return;
     expandedY.current = next;
@@ -128,6 +137,12 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
       });
     }
   }, [product, sheetHeight]);
+
+  // The summary was laid out, or a longer name needs more room.
+  useEffect(() => {
+    if (product && !expandedRef.current) snapTo(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new resting place matters here; opening is handled above
+  }, [COLLAPSED_Y]);
 
   // Drag handling: swipe up expands (collapsed) / swipe down collapses or dismisses.
   // When expanded, the inner ScrollView keeps scrolling; the sheet only takes over
@@ -195,7 +210,7 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
       ]}
       pointerEvents={product ? 'auto' : 'none'}
     >
-      <View style={styles.sheetContainer} {...panResponder.panHandlers}>
+      <View style={[styles.sheetContainer, { paddingBottom: bottomPadding }]} {...panResponder.panHandlers}>
         {/* Drag handle: tap to expand or collapse */}
         <TouchableOpacity
           style={styles.handleHitArea}
@@ -294,6 +309,7 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
           onScroll={handleScroll}
           onLayout={(e) => {
             detailsTop.current = e.nativeEvent.layout.y;
+            if (!expandedRef.current) setSummaryHeight(e.nativeEvent.layout.y);
             fitToDetails();
           }}
           onContentSizeChange={(_, height) => {
@@ -333,10 +349,10 @@ export const ProductBottomSheet: React.FC<ProductBottomSheetProps> = ({
 
           {/* Watch list: follows the product's price */}
           <Button
-            label={watched ? 'Remove from watch list' : canWatch ? 'Add to watch list' : 'No price to watch'}
-            iconName="heart"
-            iconFilled={watched}
-            variant="outline"
+            label={watched ? 'On your watch list' : canWatch ? 'Add to watch list' : 'No price to watch'}
+            accessibilityLabel={watched ? 'On your watch list. Remove it' : undefined}
+            iconName={watched ? 'check' : 'heart'}
+            variant={watched ? 'selected' : 'outline'}
             loading={watchBusy}
             disabled={!canWatch}
             onPress={() => onToggleWatch(displayProduct)}
@@ -398,7 +414,6 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.borderLight,
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: SHEET_BOTTOM_PADDING,
     shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.14,

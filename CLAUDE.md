@@ -199,7 +199,7 @@ The only header bell is on the shopping list, and it opens the Watch list, where
 A 50pt pill by default; `shape="card"` is the 52pt squarer button of the settings pages. `showArrow` puts a chevron before the label on the button that moves a flow forward. `variant="danger"` is for deleting.
 
 ### Bottom sheets (`src/components/ui/BottomSheet.tsx`)
-For a short set of choices or fields over a screen, such as `WatchWordSheet` and the search filters. It moves up with the keyboard, scrolls its content, and keeps `footer` buttons in view.
+For a short set of choices or fields over a screen, such as `WatchWordSheet` and the search filters. It slides up from the bottom and down again (also when its top is swiped down), moves up with the keyboard, scrolls its content, and keeps `footer` buttons in view. Pass `locked` while it must not be closed.
 
 ---
 

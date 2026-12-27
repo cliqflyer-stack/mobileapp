@@ -5,8 +5,6 @@ import { SettingsScreen } from '../components/settings/SettingsScreen';
 import { Button, CityData, CityListCard, FormMessage, Input } from '../components/ui';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { createThemedStyles, radii, settings, spacing, useTheme } from '../theme';
-import { useAuth } from '../context/AuthContext';
-import { authApi } from '../services/authApi';
 import {
   City,
   DetectResult,
@@ -34,7 +32,6 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
   const styles = useStyles();
   const { colors } = useTheme();
   const fonts = useInterFonts();
-  const { user, status: authStatus } = useAuth();
   const [cities, setCities] = useState<City[]>(FALLBACK_CITIES);
   const [selectedId, setSelectedId] = useState<string>(FALLBACK_CITIES[0].id);
   // The detected town, while the selection came from a lookup. Picking from the list clears it.
@@ -176,9 +173,6 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
   const onUpdatePress = async () => {
     setSaving(true);
     await saveCity(selectedCity);
-    // The account copy lets the choice follow the person to a new device. If it fails the
-    // local choice still stands, so it never blocks them.
-    if (authStatus === 'signedIn' && user) authApi.setCity(selectedCity.id).catch(() => undefined);
     setSaving(false);
     onExplore(selectedCity);
   };

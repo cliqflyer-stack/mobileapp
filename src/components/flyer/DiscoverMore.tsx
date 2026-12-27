@@ -1,27 +1,39 @@
-import React, { useContext } from 'react';
+import React, { memo, useContext } from 'react';
 import { Text, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { FlyerCarousel } from '../home/FlyerCarousel';
 import { FooterTapContext } from './InteractiveFlyerCanvas';
+import { favoriteFromFlyer, useFavoriteStores } from '../../context/FavoriteStoresContext';
 import type { StoreFlyer } from '../../data/flyerData';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { createThemedStyles, spacing } from '../../theme';
 
 interface DiscoverMoreProps {
   flyers: StoreFlyer[];
-  favorites: ReadonlySet<string>;
-  onToggleFavorite: (flyerId: string) => void;
-  onFlyerPress: (flyerId: string) => void;
+  /** The flyer they are under. */
+  flyerId: string;
+  /** Opens one of them, to swipe among `listIds`. */
+  onOpenFlyer: (flyerId: string, listIds: string[]) => void;
 }
 
 /** Page side margin, as on the home page, whose weekly flyers this matches. */
 const GUTTER = spacing['2xl'];
 
-/** Flyers like the one above, under its end. */
-export const DiscoverMore: React.FC<DiscoverMoreProps> = ({ flyers, favorites, onToggleFavorite, onFlyerPress }) => {
+/** Flyers like the one above, under its end. Not drawn again when only the page above changes. */
+export const DiscoverMore = memo(function DiscoverMore({ flyers, flyerId, onOpenFlyer }: DiscoverMoreProps) {
   const styles = useStyles();
   const fonts = useInterFonts();
   const tap = useContext(FooterTapContext);
+  const favoriteStores = useFavoriteStores();
+
+  const toggleFavorite = (id: string) => {
+    const flyer = flyers.find((f) => f.id === id);
+    const store = flyer && favoriteFromFlyer(flyer);
+    if (store) favoriteStores.toggle(store);
+  };
+  // Swiping from the one opened leads back to this flyer too.
+  const open = (id: string) => onOpenFlyer(id, [flyerId, ...flyers.map((f) => f.id)]);
+
   return (
     <View style={styles.section}>
       <Text style={[styles.title, fonts.bold]} accessibilityRole="header">
@@ -32,13 +44,13 @@ export const DiscoverMore: React.FC<DiscoverMoreProps> = ({ flyers, favorites, o
         // Takes turns with the page's drag: the plain one keeps an up-and-down touch to itself.
         ScrollComponent={ScrollView}
         flyers={flyers}
-        favorites={favorites}
-        onToggleFavorite={(id) => tap(() => onToggleFavorite(id))}
-        onFlyerPress={(id) => tap(() => onFlyerPress(id))}
+        favorites={new Set(flyers.filter((f) => favoriteStores.has(f.merchantId)).map((f) => f.id))}
+        onToggleFavorite={(id) => tap(() => toggleFavorite(id))}
+        onFlyerPress={(id) => tap(() => open(id))}
       />
     </View>
   );
-};
+});
 
 const useStyles = createThemedStyles((colors) => ({
   section: {

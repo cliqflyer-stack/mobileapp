@@ -27,7 +27,7 @@ export const HELP_TOPICS: readonly { title: string; questions: readonly { questi
       {
         question: 'What is the watch list for?',
         answer:
-          'It has two parts. Watch a word, such as milk, to see every current deal for it, and set a price range, an order or your favourite stores if you like. Or tap the heart on a product to follow its price at one store chain and see when it drops. Phone alerts are for products only; words show their deals in the app.',
+          'It has two parts. Watch a word, such as milk, to see every current deal for it, and set a price range, an order or your favourite stores if you like. Or tap the heart on a product to follow its price at one store chain and see when it drops. Phone alerts are for products only; words show their deals in the app. To stop alerts on this phone, use Price drop alerts in Account.',
       },
       {
         question: SHARING_QUESTION,

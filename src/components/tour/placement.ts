@@ -43,7 +43,8 @@ export function placeTour({ target, cardHeight, area, top, bottom }: PlacementIn
   const right = Math.min(area.width - tour.highlightMargin, target.x + target.width + padX);
   const start = Math.max(top, target.y - padY);
   // Something on the page stops above the tab bar. A tab is in the bar, and may reach the edge.
-  const floor = target.y < lowest ? lowest : area.height;
+  // Judged by its middle: Android rounds to whole pixels, so a tab can start a hair above the bar.
+  const floor = target.y + target.height / 2 < lowest ? lowest : area.height;
   const end = Math.min(floor, target.y + target.height + padY);
   if (right <= left || end <= start) return centred;
 
