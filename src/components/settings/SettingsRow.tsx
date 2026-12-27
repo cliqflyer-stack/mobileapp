@@ -55,7 +55,7 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
           <Switch
             value={on}
             trackColor={{ false: colors.borderButton, true: colors.primary }}
-            thumbColor={on ? colors.accentLime : colors.surfaceWhite}
+            thumbColor={on ? colors.accentLime : colors.textMuted}
             ios_backgroundColor={colors.borderButton}
           />
         </View>
