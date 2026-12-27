@@ -9,8 +9,10 @@ export interface Viewport {
   height: number;
   /** Height of the flyer at scale 1. */
   contentHeight: number;
-  /** Height at the bottom of the viewer covered by the tab bar or the details sheet. */
+  /** Space kept below the flyer's end, such as what the details sheet covers. */
   bottomInset: number;
+  /** Height of what follows the flyer's end and can be scrolled to. It does not zoom. */
+  tailHeight?: number;
 }
 
 export interface Transform {
@@ -45,7 +47,7 @@ export function minX(scale: number, view: Viewport): number {
 /** The furthest up the flyer can sit while its end still clears what covers the bottom. */
 export function minY(scale: number, view: Viewport): number {
   'worklet';
-  return Math.min(0, view.height - view.bottomInset - view.contentHeight * scale);
+  return Math.min(0, view.height - view.bottomInset - (view.tailHeight ?? 0) - view.contentHeight * scale);
 }
 
 export function clampX(x: number, scale: number, view: Viewport): number {

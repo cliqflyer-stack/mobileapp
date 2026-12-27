@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { colors } from '../../theme';
+import { useTheme } from '../../theme';
 
 interface SplashPatternProps {
   /** 0 = hidden, 1 = fully drawn. */
@@ -18,6 +18,7 @@ const STROKE = 8;
  * squiggle and a small triangle. Decorative only, so it is hidden from screen readers.
  */
 export const SplashPattern: React.FC<SplashPatternProps> = ({ progress }) => {
+  const { colors } = useTheme();
   const style = useAnimatedStyle(() => ({ opacity: progress.value }));
 
   return (

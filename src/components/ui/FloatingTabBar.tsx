@@ -2,26 +2,28 @@ import React, { RefObject, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SvgXml } from 'react-native-svg';
+import { ThemedSvgXml } from './ThemedSvgXml';
 import { BlurView } from 'expo-blur';
-import { colors, radii, shadows, tabBarMotion } from '../../theme';
+import { createThemedStyles, radii, shadows, tabBarMotion, useTheme } from '../../theme';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
-import * as icons from './tabIcons';
+import { Icon, type IconName } from './Icon';
+import { swippeAi } from './tabIcons';
+import { useTourTarget } from '../tour/TourTargets';
 
 export type TabKey = 'explore' | 'list' | 'ai' | 'account';
 
-const TABS: { key: TabKey; label: string; icon: string }[] = [
-  { key: 'explore', label: 'Explore', icon: icons.explore },
-  { key: 'list', label: 'List', icon: icons.list },
-  { key: 'ai', label: 'SwippeAI', icon: icons.swippeAi },
-  { key: 'account', label: 'Account', icon: icons.account },
+const TABS: { key: TabKey; label: string; icon: IconName | 'swippe-ai' }[] = [
+  { key: 'explore', label: 'Explore', icon: 'compass' },
+  { key: 'list', label: 'List', icon: 'list-checks' },
+  { key: 'ai', label: 'SwippeAI', icon: 'swippe-ai' },
+  { key: 'account', label: 'Account', icon: 'user-round' },
 ];
 
-/** Recolours an icon's strokes for the active and inactive states. */
+/** Recolours the SwippeAI mark's strokes for the active and inactive states. */
 const tint = (xml: string, color: string) => xml.replace(/stroke="#[0-9A-Fa-f]{6}"/g, `stroke="${color}"`);
 
-/** Figma 56:942 */
+/** Figma 370:49 */
 const BAR = { width: 308, height: 67, padding: 12, gap: 4, capsuleWidth: 75, capsuleHeight: 58, minBottom: 24 };
 /** Icon, label and marker stacked, with the space between them. */
 const ITEM = { icon: 20, label: 12, markerWidth: 18, markerHeight: 3, gap: 5 };
@@ -56,10 +58,15 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
   blurTarget,
   hidden = false,
 }) => {
+  const styles = useStyles();
+  const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const fonts = useInterFonts();
   const hasBackdropBlur = PLATFORM_CAN_BLUR && (Platform.OS !== 'android' || !!blurTarget);
 
+  // The first-time tour points at these two.
+  const listTarget = useTourTarget('list');
+  const aiTarget = useTourTarget('ai');
   const reduceMotion = useReduceMotion();
   const { width: windowWidth } = useWindowDimensions();
   const [barWidth, setBarWidth] = useState(() => Math.min(BAR.width, windowWidth * 0.92));
@@ -104,7 +111,7 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
       >
         {hasBackdropBlur && (
           <BlurView
-            tint="light"
+            tint={scheme}
             intensity={BLUR_INTENSITY}
             blurTarget={blurTarget}
             blurMethod="dimezisBlurViewSdk31Plus"
@@ -115,16 +122,19 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
           style={[styles.glassLayer, hasBackdropBlur ? styles.glassFill : styles.solidFill]}
           pointerEvents="none"
         />
-        <Animated.View style={[styles.capsule, capsuleStyle]} pointerEvents="none">
-          <View style={styles.activeMarker} />
-        </Animated.View>
+        <View style={styles.capsuleClip} pointerEvents="none">
+          <Animated.View style={[styles.capsule, capsuleStyle]}>
+            <View style={styles.activeMarker} />
+          </Animated.View>
+        </View>
         {TABS.map((tab) => {
           const isActive = tab.key === activeTab;
-          const color = isActive ? colors.primary : colors.textMutedDark;
+          const color = isActive ? colors.primary : colors.primaryDark;
 
           return (
             <TouchableOpacity
               key={tab.key}
+              {...(tab.key === 'list' ? listTarget : tab.key === 'ai' ? aiTarget : null)}
               onPress={() => onTabPress?.(tab.key)}
               activeOpacity={0.8}
               style={styles.tabButton}
@@ -134,10 +144,15 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
               accessibilityLabel={`${tab.label} tab`}
             >
               <View style={styles.iconBox}>
-                <SvgXml xml={tint(tab.icon, color)} />
+                {tab.icon === 'swippe-ai' ? (
+                  // Already in the theme's colour; the lime diamond is the same in both themes.
+                  <ThemedSvgXml keepColors xml={tint(swippeAi, color)} />
+                ) : (
+                  <Icon name={tab.icon} size={ITEM.icon} color={color} />
+                )}
               </View>
               <Text
-                style={[styles.tabLabel, isActive ? fonts.bold : fonts.regular, { color }]}
+                style={[styles.tabLabel, isActive ? fonts.bold : fonts.semiBold, { color }]}
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.3}
               >
@@ -153,7 +168,7 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   dockContainer: {
     position: 'absolute',
     left: 0,
@@ -175,13 +190,15 @@ const styles = StyleSheet.create({
   glassLayer: {
     ...StyleSheet.absoluteFill,
     borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.tabBarRim,
     overflow: 'hidden',
   },
   glassFill: {
     backgroundColor: colors.tabBarGlassFill,
   },
   solidFill: {
-    backgroundColor: colors.tabBarBg,
+    backgroundColor: colors.tabBarSolidFill,
   },
   tabButton: {
     flex: 1,
@@ -189,6 +206,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: ITEM.gap,
+  },
+  // Keeps the capsule's shadow inside the bar, as in Figma.
+  capsuleClip: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: radii.full,
+    overflow: 'hidden',
   },
   capsule: {
     position: 'absolute',
@@ -222,4 +245,4 @@ const styles = StyleSheet.create({
     borderRadius: ITEM.markerHeight,
     backgroundColor: colors.accentLime,
   },
-});
+}));

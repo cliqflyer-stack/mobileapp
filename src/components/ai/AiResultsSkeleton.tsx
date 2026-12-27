@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -7,13 +7,14 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { aiHome, aiTransitionMotion, colors, radii, spacing } from '../../theme';
+import { createThemedStyles, aiHome, aiTransitionMotion, radii, spacing } from '../../theme';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 
 const { results } = aiHome;
 
 /** Placeholder cards while the search runs. Pulses gently, or stays still with reduce motion. */
 export const AiResultsSkeleton: React.FC = () => {
+  const styles = useStyles();
   const reduceMotion = useReduceMotion();
   const pulse = useSharedValue(0);
 
@@ -56,7 +57,7 @@ export const AiResultsSkeleton: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     marginBottom: spacing.md,
     padding: spacing.lg,
@@ -81,4 +82,4 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     backgroundColor: colors.aiOfferBg,
   },
-});
+}));

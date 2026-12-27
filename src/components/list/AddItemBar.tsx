@@ -13,11 +13,11 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import { useShoppingList } from '../../context/ShoppingListContext';
 import { groupByStore, ListTarget, MAX_CUSTOM_NAME, suggestNames } from '../../data/listData';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, lists, radii, shadows, spacing } from '../../theme';
+import { createThemedStyles, lists, radii, shadows, spacing, useTheme, iconSizes } from '../../theme';
 import { KeyboardSafeView } from '../ui/KeyboardSafeView';
 
 interface AddItemBarProps {
@@ -36,6 +36,8 @@ const KEYBOARD_WAIT_MS = 500;
  * as suggestions. It stays open to add several things in a row; a tap outside closes it.
  */
 export const AddItemBar: React.FC<AddItemBarProps> = ({ target, onTargetChange, onClose }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const insets = useSafeAreaInsets();
   const { items, typed, addCustom } = useShoppingList();
@@ -140,7 +142,7 @@ export const AddItemBar: React.FC<AddItemBarProps> = ({ target, onTargetChange, 
               <Text style={[styles.targetText, fonts.semiBold]} numberOfLines={1}>
                 {target.merchantName}
               </Text>
-              <Feather name={picking ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primary} />
+              <Icon name={picking ? 'chevron-up' : 'chevron-down'} size={iconSizes.control} color={colors.primary} />
             </TouchableOpacity>
           </View>
 
@@ -191,7 +193,7 @@ export const AddItemBar: React.FC<AddItemBarProps> = ({ target, onTargetChange, 
                     <Text style={[styles.optionText, selected ? fonts.semiBold : fonts.regular]} numberOfLines={1}>
                       {option.merchantName}
                     </Text>
-                    {selected ? <Feather name="check" size={20} color={colors.primary} /> : null}
+                    {selected ? <Icon name="check" color={colors.primary} /> : null}
                   </TouchableOpacity>
                 );
               })}
@@ -203,7 +205,7 @@ export const AddItemBar: React.FC<AddItemBarProps> = ({ target, onTargetChange, 
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   overlay: {
     ...StyleSheet.absoluteFill,
   },
@@ -295,4 +297,4 @@ const styles = StyleSheet.create({
     fontSize: lists.type.input,
     color: colors.primaryDark,
   },
-});
+}));

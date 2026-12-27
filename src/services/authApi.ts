@@ -1,6 +1,9 @@
 import { api, AuthPayload } from './http';
 import { SessionUser } from './session';
 
+/** Proof that the account belongs to whoever holds the phone. */
+export type AccountProof = { password: string } | { googleIdToken: string };
+
 export const authApi = {
   register: (data: { name: string; email: string; password: string }) =>
     api<AuthPayload>('/api/v1/auth/register', { method: 'POST', body: data, auth: false }),
@@ -33,4 +36,7 @@ export const authApi = {
       method: 'PATCH',
       body: { cityId },
     }),
+
+  /** Permanent. Everything saved with the account goes with it. */
+  deleteAccount: (proof: AccountProof) => api<null>('/api/v1/auth/me/delete', { method: 'POST', body: proof }),
 };

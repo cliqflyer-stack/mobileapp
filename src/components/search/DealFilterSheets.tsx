@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Icon } from '../ui/Icon';
 import { DealFilters, DealSort, DealStore, SORT_LABELS } from '../../data/dealData';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, radii, search, spacing } from '../../theme';
+import { createThemedStyles, radii, search, spacing, useTheme, iconSizes } from '../../theme';
 import { BottomSheet } from '../ui/BottomSheet';
 import { Button } from '../ui/Button';
 
@@ -15,7 +15,10 @@ interface ChoiceRowProps {
   onPress: () => void;
 }
 
-const ChoiceRow: React.FC<ChoiceRowProps> = ({ label, detail, selected, kind, onPress }) => {
+/** One line to pick, in a sheet. */
+export const ChoiceRow: React.FC<ChoiceRowProps> = ({ label, detail, selected, kind, onPress }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   return (
     <TouchableOpacity
@@ -27,7 +30,7 @@ const ChoiceRow: React.FC<ChoiceRowProps> = ({ label, detail, selected, kind, on
       accessibilityLabel={detail ? `${label}, ${detail}` : label}
     >
       <View style={[styles.mark, kind === 'radio' && styles.round, selected && styles.markOn]}>
-        {selected ? <Feather name="check" size={14} color={colors.textInverse} /> : null}
+        {selected ? <Icon name="check" size={iconSizes.compact} color={colors.textInverse} /> : null}
       </View>
       <View style={styles.text}>
         <Text style={[styles.label, fonts.semiBold]}>{label}</Text>
@@ -51,9 +54,9 @@ export const SortSheet: React.FC<SheetProps> = ({ visible, filters, onChange, on
         key={sort}
         kind="radio"
         label={SORT_LABELS[sort]}
-        selected={filters.sort === sort}
+        selected={!filters.firstMerchantIds && filters.sort === sort}
         onPress={() => {
-          onChange({ ...filters, sort });
+          onChange({ ...filters, sort, firstMerchantIds: undefined });
           onClose();
         }}
       />
@@ -69,6 +72,7 @@ const FilterForm: React.FC<SheetProps & { stores: readonly DealStore[] }> = ({
   onChange,
   onClose,
 }) => {
+  const styles = useStyles();
   const fonts = useInterFonts();
   // Side by side, the button labels are cut off once the text is this large.
   const stacked = useWindowDimensions().fontScale > 1.4;
@@ -129,7 +133,7 @@ const FilterForm: React.FC<SheetProps & { stores: readonly DealStore[] }> = ({
 export const FilterSheet: React.FC<SheetProps & { stores: readonly DealStore[] }> = (props) =>
   props.visible ? <FilterForm {...props} /> : null;
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -191,4 +195,4 @@ const styles = StyleSheet.create({
   apply: {
     flex: 2,
   },
-});
+}));

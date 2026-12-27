@@ -1,11 +1,11 @@
 import React, { memo } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import { Icon, type IconName } from '../ui/Icon';
 import { shortDate } from '../../data/dates';
 import { formatPrice, unitLabel, WatchItem } from '../../data/listData';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { resolveMediaUri } from '../../services/api';
-import { colors, lists, radii, spacing } from '../../theme';
+import { createThemedStyles, lists, radii, spacing, useTheme, iconSizes } from '../../theme';
 import { CachedImage } from '../ui/CachedImage';
 
 interface WatchCardProps {
@@ -20,6 +20,8 @@ interface WatchCardProps {
 }
 
 const WatchCardView: React.FC<WatchCardProps> = ({ item, editing, busy, onOpen, onToggleNotify, onRemove }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const { name, status, notify, baselineCents, currentCents } = item;
   const change = formatPrice(item.changeCents);
@@ -28,7 +30,7 @@ const WatchCardView: React.FC<WatchCardProps> = ({ item, editing, busy, onOpen, 
     up: { icon: 'arrow-up', label: `${change} UP`, spoken: `Price up ${change}` },
     same: { icon: 'minus', label: 'NO CHANGE', spoken: 'No price change' },
     unavailable: { icon: 'clock', label: 'NO CURRENT OFFER', spoken: 'No current offer' },
-  }[status] as { icon: React.ComponentProps<typeof Feather>['name']; label: string; spoken: string };
+  }[status] as { icon: IconName; label: string; spoken: string };
   const unit = unitLabel(item.unit);
   const footer = [item.merchantName, item.city, item.validTo ? `Until ${shortDate(item.validTo)}` : null]
     .filter(Boolean)
@@ -39,8 +41,8 @@ const WatchCardView: React.FC<WatchCardProps> = ({ item, editing, busy, onOpen, 
     <View style={styles.card}>
       <View style={styles.top}>
         <View style={[styles.badge, status !== 'drop' && styles.badgeQuiet]}>
-          <Feather name={badge.icon} size={12} color={colors.primaryDark} />
-          <Text style={[styles.badgeText, fonts.semiBold]}>{badge.label}</Text>
+          <Icon name={badge.icon} size={iconSizes.inline} color={status === 'drop' ? colors.textOnLime : colors.primaryDark} />
+          <Text style={[styles.badgeText, fonts.semiBold, status !== 'drop' && styles.badgeTextQuiet]}>{badge.label}</Text>
         </View>
         {busy ? (
           <View style={styles.action}>
@@ -54,7 +56,7 @@ const WatchCardView: React.FC<WatchCardProps> = ({ item, editing, busy, onOpen, 
             accessibilityRole="button"
             accessibilityLabel={`Stop watching ${name}`}
           >
-            <Feather name="trash-2" size={18} color={colors.error} />
+            <Icon name="trash-2" size={iconSizes.control} color={colors.error} />
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
@@ -66,9 +68,8 @@ const WatchCardView: React.FC<WatchCardProps> = ({ item, editing, busy, onOpen, 
             aria-checked={notify}
             accessibilityLabel={`Price drop alerts for ${name}`}
           >
-            <MaterialCommunityIcons
-              name={notify ? 'bell-ring' : 'bell-outline'}
-              size={20}
+            <Icon
+              name={notify ? 'bell-ring' : 'bell'}
               color={notify ? colors.primary : colors.textMutedDark}
             />
           </TouchableOpacity>
@@ -127,7 +128,7 @@ const WatchCardView: React.FC<WatchCardProps> = ({ item, editing, busy, onOpen, 
 /** One watched product: its price now against the price when it was added (Figma 8:29085). */
 export const WatchCard = memo(WatchCardView);
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     padding: spacing.lg,
     borderRadius: radii.lg,
@@ -150,9 +151,10 @@ const styles = StyleSheet.create({
   badgeQuiet: {
     backgroundColor: colors.sageContainer,
   },
+  badgeTextQuiet: { color: colors.primaryDark },
   badgeText: {
     fontSize: lists.type.tiny,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   // A 44pt target whose icon lines up with the card's padding.
   action: {
@@ -203,4 +205,4 @@ const styles = StyleSheet.create({
   struck: {
     textDecorationLine: 'line-through',
   },
-});
+}));

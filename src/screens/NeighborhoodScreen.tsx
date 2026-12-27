@@ -1,18 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Linking, ActivityIndicator } from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
-import { colors, spacing } from '../theme';
-import {
-  AppHeader,
-  Button,
-  Input,
-  CityListCard,
-  CityData,
-  FormMessage,
-  ScreenWrapper,
-} from '../components/ui';
-import { useAuth } from '../context/AuthContext';
-import { authApi } from '../services/authApi';
+import { View, Text, Linking, ActivityIndicator } from 'react-native';
+import { Icon } from '../components/ui/Icon';
+import { SettingsScreen } from '../components/settings/SettingsScreen';
+import { Button, CityData, CityListCard, FormMessage, Input } from '../components/ui';
+import { useInterFonts } from '../hooks/useInterFonts';
+import { createThemedStyles, radii, settings, spacing, useTheme } from '../theme';
 import {
   City,
   DetectResult,
@@ -21,6 +13,7 @@ import {
   fetchCities,
   getPermission,
   loadSavedCity,
+  locationName,
   resolvePostalCode,
   saveCity,
 } from '../services/location';
@@ -28,16 +21,22 @@ import { formatPostalCode, isValidPostalCode } from '../services/validation';
 
 interface NeighborhoodScreenProps {
   onBack: () => void;
+  backLabel: string;
   /** Called once the choice is saved. */
   onExplore: (city: City) => void;
 }
 
 type Notice = { tone: 'error' | 'info'; message: string; openSettings?: boolean } | null;
 
-export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, onExplore }) => {
-  const { user, status: authStatus } = useAuth();
+export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, backLabel, onExplore }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const fonts = useInterFonts();
   const [cities, setCities] = useState<City[]>(FALLBACK_CITIES);
   const [selectedId, setSelectedId] = useState<string>(FALLBACK_CITIES[0].id);
+  // The detected town, while the selection came from a lookup. Picking from the list clears it.
+  const [placeName, setPlaceName] = useState<string | undefined>();
+  const [saved, setSaved] = useState<City | null>(null);
   const [postalCode, setPostalCode] = useState('');
   const [postalError, setPostalError] = useState<string | undefined>();
   const [detecting, setDetecting] = useState(false);
@@ -51,7 +50,15 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
     // A city the list does not know yet (list still loading, or offline) is added so it shows up.
     setCities((prev) => (prev.some((c) => c.id === city.id) ? prev : [city, ...prev]));
     setSelectedId(city.id);
+    setPlaceName(city.placeName);
   }, []);
+
+  const onSelectCity = (id: string) => {
+    lookupId.current++; // a lookup still running must not replace this pick
+    setResolving(false);
+    setSelectedId(id);
+    setPlaceName(undefined);
+  };
 
   const applyResult = useCallback(
     (result: DetectResult, source: 'gps' | 'postal') => {
@@ -62,9 +69,8 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
         return;
       }
       if (result.status === 'outside') {
-        const message = "We don't cover that area yet. Pick one of the cities below.";
-        if (source === 'postal') setPostalError(message);
-        else setNotice({ tone: 'info', message });
+        if (source === 'postal') setPostalError(result.message);
+        else setNotice({ tone: 'info', message: result.message });
         return;
       }
       if (result.status === 'denied') {
@@ -88,11 +94,12 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
   useEffect(() => {
     let active = true;
     (async () => {
-      const [list, saved] = await Promise.all([fetchCities(), loadSavedCity()]);
+      const [list, savedCity] = await Promise.all([fetchCities(), loadSavedCity()]);
       if (!active) return;
       setCities(list);
-      if (saved) {
-        choose(saved);
+      if (savedCity) {
+        setSaved(savedCity);
+        choose(savedCity);
         return;
       }
       const permission = await getPermission().catch(() => ({ granted: false, canAskAgain: true }));
@@ -161,14 +168,11 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
     lookupPostal(postalCode);
   };
 
-  const selectedCity = cities.find((c) => c.id === selectedId) ?? cities[0];
+  const selectedCity: City = { ...(cities.find((c) => c.id === selectedId) ?? cities[0]), placeName };
 
-  const onExplorePress = async () => {
+  const onUpdatePress = async () => {
     setSaving(true);
     await saveCity(selectedCity);
-    // The account copy lets the choice follow the person to a new device. If it fails the
-    // local choice still stands, so it never blocks them.
-    if (authStatus === 'signedIn' && user) authApi.setCity(selectedCity.id).catch(() => undefined);
     setSaving(false);
     onExplore(selectedCity);
   };
@@ -184,52 +188,67 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
         : 'Explore offers in this city',
   }));
 
+  const areaName = locationName(selectedCity);
+  const isSaved = saved?.id === selectedId && locationName(saved) === areaName;
+  const selectedCard = isSaved ? 'Current shopping area' : 'New shopping area. Tap Update to save it.';
+
   return (
-    <ScreenWrapper>
-      {/* Top Header with SET YOUR NEIGHBOURHOOD and More icon */}
-      <AppHeader
-        showLogo={false}
-        onBack={onBack}
-        title="SET YOUR NEIGHBOURHOOD"
-        rightAction="more"
-        onRightPress={() => {}}
-      />
-
-      {/* Main Heading */}
-      <View style={styles.titleSection}>
-        <Text style={styles.titleText}>Savings start</Text>
-        <Text style={styles.titleText}>close to home.</Text>
-      </View>
-
-      {/* Prominent Lime Squircle Pin Badge */}
-      <View style={styles.badgeContainer}>
-        <View style={styles.squircleBadge}>
-          {detecting ? (
-            <ActivityIndicator color={colors.primaryDark} />
-          ) : (
-            <Ionicons name="location-outline" size={38} color={colors.primaryDark} />
-          )}
+    <SettingsScreen
+      title="Location"
+      subtitle="Enter your postal code to find weekly flyers near you."
+      onBack={onBack}
+      backLabel={backLabel}
+    >
+      <View style={styles.card}>
+        <View style={styles.area} accessible accessibilityLiveRegion="polite">
+          <View style={styles.areaIcon}>
+            {detecting || resolving ? (
+              <ActivityIndicator color={colors.primaryDark} />
+            ) : (
+              <Icon name="map-pin" color={colors.primaryDark} />
+            )}
+          </View>
+          <View style={styles.areaText}>
+            <Text style={[styles.city, fonts.bold]}>{areaName}</Text>
+            <Text style={[styles.small, fonts.regular]}>{selectedCard}</Text>
+            {areaName !== selectedCity.name ? (
+              <Text style={[styles.small, fonts.regular]}>Flyers come from {selectedCity.name}, the closest city with stores.</Text>
+            ) : null}
+          </View>
         </View>
+        <Input
+          label="Postal code"
+          value={postalCode}
+          onChangeText={onPostalChange}
+          onSubmitEditing={onPostalSubmit}
+          placeholder="e.g. L3R 0G5"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="postal-code"
+          textContentType="postalCode"
+          returnKeyType="search"
+          maxLength={12} // room for pasted spaces; formatPostalCode keeps six characters
+          error={postalError}
+          helperText={resolving ? 'Looking up your area\u2026' : 'We only use it to find your city. It isn\u2019t saved.'}
+          accessibilityLabel="Canadian postal code"
+        />
       </View>
 
-      {/* Subtitle description */}
-      <Text style={styles.descriptionText}>
-        Choose a city to discover flyers and compare local offers. You can switch anytime.
-      </Text>
-
-      {/* "Use my current location" GPS Button */}
       <Button
-        label="Use my current location"
+        label="Use current location"
         variant="secondary"
-        iconName="locate-outline"
+        shape="card"
+        iconName="locate-fixed"
         onPress={onUseLocation}
         loading={detecting}
         style={styles.gpsButton}
-        textStyle={styles.gpsButtonText}
       />
+      <Text style={[styles.small, fonts.regular]}>
+        Your device may ask for location access. Your precise location is never shared with stores.
+      </Text>
 
       {notice ? (
-        <View style={styles.noticeWrap}>
+        <View style={styles.notice}>
           <FormMessage tone={notice.tone} message={notice.message} />
           {notice.openSettings ? (
             <Button
@@ -241,148 +260,39 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
         </View>
       ) : null}
 
-      {/* Postal Code Input Section */}
-      <View style={styles.inputSection}>
-        <Input
-          label="Or enter a Canadian postal code"
-          value={postalCode}
-          onChangeText={onPostalChange}
-          onSubmitEditing={onPostalSubmit}
-          placeholder="e.g. L3R 0G5"
-          leftIcon="location-outline"
-          autoCapitalize="characters"
-          autoCorrect={false}
-          autoComplete="postal-code"
-          textContentType="postalCode"
-          returnKeyType="search"
-          maxLength={12} // room for pasted spaces; formatPostalCode keeps six characters
-          error={postalError}
-          helperText={resolving ? 'Looking up your area\u2026' : undefined}
-          accessibilityLabel="Canadian postal code"
-        />
-      </View>
-
-      {/* City Options List Card */}
-      <CityListCard cities={cityRows} selectedId={selectedId} onSelectCity={setSelectedId} />
-
-      {/* Hint Note with info icon */}
-      <View style={styles.hintContainer}>
-        <Feather name="info" size={15} color="#73857C" style={styles.hintIcon} />
-        <Text style={styles.hintText}>
-          Cities with stores on Swippe are listed here. More are on the way.
-        </Text>
-      </View>
-
-      {/* Primary Action Button */}
-      <View style={styles.actionSection}>
-        <Button
-          label={`Explore ${selectedCity.name.split(',')[0]}`}
-          showArrow
-          arrowPosition="left"
-          variant="primary"
-          style={styles.exploreButton}
-          loading={saving}
-          disabled={resolving || detecting}
-          onPress={onExplorePress}
-        />
-      </View>
-
-      {/* Privacy Footnote */}
-      <Text style={styles.footnote}>
-        Location helps us sort nearby deals. Your precise location is never shared with stores.
+      <Text style={[styles.heading, fonts.bold]} accessibilityRole="header">
+        Or pick a city
       </Text>
-    </ScreenWrapper>
+      <CityListCard cities={cityRows} selectedId={selectedId} onSelectCity={onSelectCity} />
+
+      <Button
+        label="Update"
+        shape="card"
+        loading={saving}
+        disabled={resolving || detecting}
+        onPress={onUpdatePress}
+        style={styles.updateButton}
+      />
+    </SettingsScreen>
   );
 };
 
-const styles = StyleSheet.create({
-  titleSection: {
-    marginTop: spacing.md,
-    marginBottom: spacing.md,
-  },
-  titleText: {
-    fontSize: 30,
-    fontWeight: '800',
-    lineHeight: 34,
-    color: colors.primaryDark,
-    letterSpacing: -0.4,
-  },
-  badgeContainer: {
-    marginVertical: spacing.sm,
-  },
-  squircleBadge: {
-    width: 82,
-    height: 82,
-    borderRadius: 28,
-    backgroundColor: colors.accentLime,
+const useStyles = createThemedStyles((colors) => ({
+  card: { backgroundColor: colors.surfaceWhite, borderRadius: radii.xl, padding: spacing.lg, gap: spacing.md },
+  area: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  areaIcon: {
+    width: settings.iconTile,
+    height: settings.iconTile,
+    borderRadius: radii.md,
+    backgroundColor: colors.sageContainer,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  noticeWrap: {
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  descriptionText: {
-    fontSize: 16,
-    fontWeight: '500',
-    lineHeight: 23,
-    color: colors.primaryDark,
-    marginTop: spacing.sm,
-    marginBottom: spacing.lg,
-  },
-  gpsButton: {
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.surfaceWhite,
-    borderWidth: 1,
-    borderColor: '#D8DFD7',
-    marginBottom: spacing.xs,
-  },
-  gpsButtonText: {
-    color: colors.primary,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  inputSection: {
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  hintContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginTop: 4,
-    marginBottom: spacing.lg,
-    paddingHorizontal: 2,
-  },
-  hintIcon: {
-    marginTop: 2,
-    marginRight: 8,
-  },
-  hintText: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: '#73857C',
-    flex: 1,
-  },
-  actionSection: {
-    marginTop: spacing.xs,
-  },
-  exploreButton: {
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.primary,
-  },
-  footnote: {
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: '#697773',
-    textAlign: 'center',
-    marginTop: spacing.lg,
-    paddingHorizontal: spacing.sm,
-  },
-});
+  areaText: { flex: 1, gap: 2 },
+  city: { fontSize: settings.type.name, color: colors.primaryDark },
+  small: { fontSize: settings.type.small, lineHeight: 17, color: colors.textMutedDark },
+  gpsButton: { marginTop: spacing.lg, marginBottom: spacing.sm },
+  notice: { marginTop: spacing.md },
+  heading: { fontSize: settings.type.section, color: colors.primaryDark, marginTop: spacing.xl },
+  updateButton: { marginTop: spacing.sm },
+}));

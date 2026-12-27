@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
-import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors, radii } from '../../theme';
+import { View, Text, ViewStyle, TextStyle } from 'react-native';
+import { Icon, type IconName } from './Icon';
+import { createThemedStyles, iconSizes, radii, useTheme } from '../../theme';
 
 interface ChipProps {
   label: string;
@@ -10,6 +10,7 @@ interface ChipProps {
 }
 
 export const Chip: React.FC<ChipProps> = ({ label, style, textStyle }) => {
+  const styles = useStyles();
   return (
     <View style={[styles.chipContainer, style]}>
       <Text style={[styles.chipText, textStyle]}>{label}</Text>
@@ -18,8 +19,7 @@ export const Chip: React.FC<ChipProps> = ({ label, style, textStyle }) => {
 };
 
 interface IconBadgeProps {
-  iconName: string;
-  iconType?: 'feather' | 'ionicons' | 'materialCommunity';
+  iconName: IconName;
   size?: number;
   iconSize?: number;
   backgroundColor?: string;
@@ -30,26 +30,18 @@ interface IconBadgeProps {
 
 export const IconBadge: React.FC<IconBadgeProps> = ({
   iconName,
-  iconType = 'ionicons',
   size = 48,
-  iconSize = 22,
-  backgroundColor = colors.accentLime,
-  iconColor = colors.primaryDark,
+  iconSize = iconSizes.standard,
+  backgroundColor,
+  iconColor,
   shape = 'circle',
   style,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const fill = backgroundColor ?? colors.accentLime;
+  const ink = iconColor ?? colors.textOnLime;
   const borderRadius = shape === 'circle' ? size / 2 : radii.lg;
-
-  const renderIcon = () => {
-    switch (iconType) {
-      case 'feather':
-        return <Feather name={iconName as any} size={iconSize} color={iconColor} />;
-      case 'materialCommunity':
-        return <MaterialCommunityIcons name={iconName as any} size={iconSize} color={iconColor} />;
-      default:
-        return <Ionicons name={iconName as any} size={iconSize} color={iconColor} />;
-    }
-  };
 
   return (
     <View
@@ -59,12 +51,12 @@ export const IconBadge: React.FC<IconBadgeProps> = ({
           width: size,
           height: size,
           borderRadius,
-          backgroundColor,
+          backgroundColor: fill,
         },
         style,
       ]}
     >
-      {renderIcon()}
+      <Icon name={iconName} size={iconSize} color={ink} />
     </View>
   );
 };
@@ -74,6 +66,7 @@ interface HeroStickerProps {
 }
 
 export const HeroSticker: React.FC<HeroStickerProps> = ({ style }) => {
+  const styles = useStyles();
   return (
     <View style={[styles.heroSticker, style]}>
       <Text style={styles.heroStickerMore}>more</Text>
@@ -82,7 +75,7 @@ export const HeroSticker: React.FC<HeroStickerProps> = ({ style }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   chipContainer: {
     backgroundColor: colors.accentLime,
     paddingHorizontal: 14,
@@ -93,7 +86,7 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 13,
     fontWeight: '700',
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   iconBadge: {
     alignItems: 'center',
@@ -106,7 +99,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentLime,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
     shadowRadius: 6,
@@ -125,4 +118,4 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     marginTop: 1,
   },
-});
+}));

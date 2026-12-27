@@ -9,12 +9,22 @@ export interface OfferPlace {
   distance: string | null;
 }
 
+/** What decides where something is sold: an offer, or a whole flyer. */
+type SoldAt = Pick<DealOffer, 'storeLocationId'> & { merchantId: string | null };
+
+interface PlaceOptions {
+  /** Also looks at the chain's stores outside the chosen city. */
+  beyondCity?: boolean;
+}
+
 /**
  * Finds the store an offer can be bought at: the flyer's own store, else the chain's nearest one,
  * else its store in the chosen city. Never asks for the location, and works out distances on the
  * device. An extra: without the stores, offers simply show no place.
  */
-export function useNearestStore(cityId?: string): (offer: DealOffer) => OfferPlace | null {
+export function useNearestStore(
+  cityId?: string,
+): (offer: SoldAt, options?: PlaceOptions) => OfferPlace | null {
   const [stores, setStores] = useState<MapStore[]>([]);
   const [point, setPoint] = useState<Point | null>(null);
 
@@ -33,11 +43,14 @@ export function useNearestStore(cityId?: string): (offer: DealOffer) => OfferPla
   }, []);
 
   return useCallback(
-    (offer) => {
-      const inCity = (s: MapStore) => !cityId || s.cityId === cityId;
-      const options = offer.storeLocationId
-        ? stores.filter((s) => s.id === offer.storeLocationId)
-        : stores.filter((s) => s.merchantId === offer.merchantId && inCity(s));
+    (offer, { beyondCity = false } = {}) => {
+      const sellers = stores.filter((s) =>
+        offer.storeLocationId ? s.id === offer.storeLocationId : s.merchantId === offer.merchantId,
+      );
+      const local =
+        offer.storeLocationId || !cityId ? sellers : sellers.filter((s) => s.cityId === cityId);
+      // Beyond the city, the shopper's own position says what is near; without it, the city does.
+      const options = beyondCity && (point || local.length === 0) ? sellers : local;
       if (options.length === 0) return null;
       if (!point) return { store: options[0], distance: null };
       const [nearest] = options

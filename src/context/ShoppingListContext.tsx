@@ -14,6 +14,8 @@ interface ShoppingListValue extends ListState {
   /** Adds something typed in. Returns false when there is nothing to add or no room for it. */
   addCustom: (text: string, target: ListTarget) => boolean;
   remove: (productId: string) => void;
+  /** Forgets the names typed before. The list itself stays as it is. */
+  clearTyped: () => Promise<unknown>;
   setQuantity: (productId: string, quantity: number) => void;
   setCompleted: (productId: string, completed: boolean) => void;
   refresh: () => Promise<void>;
@@ -56,6 +58,7 @@ export const ShoppingListProvider: React.FC<{ children: React.ReactNode }> = ({ 
         return name !== '' && orSayFull(store.addCustom(name, target));
       },
       remove: store.remove,
+      clearTyped: store.clearTyped,
       setQuantity: store.setQuantity,
       setCompleted: store.setCompleted,
       refresh: store.refresh,

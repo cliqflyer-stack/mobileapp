@@ -1,13 +1,15 @@
 import React from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop, SvgXml } from 'react-native-svg';
-import { aiHome, colors } from '../../theme';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { ThemedSvgXml } from '../ui/ThemedSvgXml';
+import { aiHome, useTheme } from '../../theme';
 import { backgroundShapes } from './aiHomeSvgs';
 
 const { frame, glow, shapes } = aiHome;
 
 /** Gradient, glow and faint line art behind the AI Home screen (Figma 67:1435 / 509:10). */
 export const AiHomeBackground: React.FC = () => {
+  const { colors } = useTheme();
   const window = useWindowDimensions();
   const [size, setSize] = React.useState({ width: window.width, height: window.height });
   const scale = size.width / frame.width;
@@ -66,7 +68,7 @@ export const AiHomeBackground: React.FC = () => {
           opacity: shapes.opacity,
         }}
       >
-        <SvgXml xml={backgroundShapes} width={shapes.width * scale} height={shapes.height * scale} />
+        <ThemedSvgXml xml={backgroundShapes} width={shapes.width * scale} height={shapes.height * scale} />
       </View>
     </View>
   );

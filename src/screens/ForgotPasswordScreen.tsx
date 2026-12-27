@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing } from '../theme';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput } from 'react-native';
+import { Icon } from '../components/ui/Icon';
+import { createThemedStyles, spacing, useTheme, iconSizes } from '../theme';
 import {
   AppHeader,
   Button,
@@ -10,6 +10,7 @@ import {
   FormMessage,
   ScreenWrapper,
 } from '../components/ui';
+import { useFocusOnArrival } from '../hooks/useFocusOnArrival';
 import { authApi } from '../services/authApi';
 import { ApiError } from '../services/http';
 import { validateEmail } from '../services/validation';
@@ -25,12 +26,16 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   onBack,
   onBackToSignIn,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useFocusOnArrival(emailRef);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -59,7 +64,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   return (
     <ScreenWrapper>
       {/* Top Branding (Swippe + YOUR EVERYDAY ADVANTAGE) + Nav back to Email sign-in */}
-      <AppHeader onBack={onBack} backLabel="Email sign-in" rightAction="none" />
+      <AppHeader onBack={onBack} backLabel="Email sign-in" />
 
       {/* Screen Title */}
       <View style={styles.titleSection}>
@@ -74,7 +79,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       {/* Hero Visual Card with Centered Mail Badge */}
       <View style={styles.heroCard}>
         <View style={styles.heroBadge}>
-          <Ionicons name="mail-outline" size={28} color={colors.primaryDark} />
+          <Icon name="mail" size={iconSizes.hero} color={colors.textOnLime} />
         </View>
         <Text style={styles.heroCardText}>
           Enter the email you use for <Text style={styles.boldBrand}>Swippe</Text>. We&apos;ll send you a link to reset your password.
@@ -84,6 +89,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       {/* Form Field */}
       <View style={styles.formContainer}>
         <Input
+          ref={emailRef}
           label="Email"
           placeholder="you@example.com"
           value={email}
@@ -119,9 +125,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
           label={cooldown > 0 ? `Resend in ${cooldown}s` : sent ? 'Resend reset link' : 'Send reset link'}
           accessibilityLabel={cooldown > 0 ? `Resend reset link, available in ${cooldown} seconds` : undefined}
           showArrow
-          arrowPosition="left"
           variant="primary"
-          style={styles.sendButton}
           loading={busy}
           disabled={cooldown > 0}
           onPress={submit}
@@ -130,7 +134,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
 
       {/* Info Notice Banner */}
       <CalloutCard
-        iconName="mail-unread-outline"
+        iconName="inbox"
         title="Keep an eye on your inbox."
         subtitle="Can't find the email? Check your spam or junk folder, too."
         style={styles.callout}
@@ -149,7 +153,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   message: {
     marginBottom: spacing.md,
   },
@@ -189,7 +193,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -212,11 +216,6 @@ const styles = StyleSheet.create({
   actionSection: {
     marginTop: spacing.lg,
   },
-  sendButton: {
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.primary,
-  },
   callout: {
     marginTop: spacing.xl,
   },
@@ -234,4 +233,4 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     fontWeight: '700',
   },
-});
+}));

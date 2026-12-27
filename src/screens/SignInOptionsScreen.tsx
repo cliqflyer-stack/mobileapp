@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { colors, spacing } from '../theme';
+import { View, Text } from 'react-native';
+import { createThemedStyles, spacing } from '../theme';
 import {
   AppHeader,
   Button,
@@ -9,11 +9,14 @@ import {
   ScreenWrapper,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { openPrivacyPolicy, openTerms } from '../services/support';
 import { ApiError } from '../services/http';
 import type { SessionUser } from '../services/session';
 
 interface SignInOptionsScreenProps {
   onBack: () => void;
+  /** The screen Back leads to. */
+  backLabel?: string;
   /** The person signed in with Google. */
   onSuccess: (user: SessionUser) => void;
   onContinueWithEmail: () => void;
@@ -23,11 +26,13 @@ interface SignInOptionsScreenProps {
 
 export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
   onBack,
+  backLabel,
   onSuccess,
   onContinueWithEmail,
   onNotNow,
   onCreateAccount,
 }) => {
+  const styles = useStyles();
   const { signInWithGoogle, googleAvailable } = useAuth();
   const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +54,7 @@ export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
   return (
     <ScreenWrapper>
       {/* Top Branding (Swippe + YOUR EVERYDAY ADVANTAGE) + Nav back to Welcome */}
-      <AppHeader onBack={onBack} backLabel="Back" rightAction="none" />
+      <AppHeader onBack={onBack} backLabel={backLabel} />
 
       {/* Main Heading */}
       <View style={styles.titleSection}>
@@ -63,7 +68,7 @@ export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
 
       {/* Info Callout Card with Bookmark Ribbon Icon */}
       <CalloutCard
-        iconName="bookmark-outline"
+        iconName="bookmark"
         title="Your savings, all in one place."
         subtitle="Pick up right where you left off."
         style={styles.callout}
@@ -122,8 +127,14 @@ export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
       {/* Legal terms disclaimer */}
       <Text style={styles.termsText}>
         By continuing, you agree to our{' '}
-        <Text style={styles.linkText}>Terms</Text> and{' '}
-        <Text style={styles.linkText}>Privacy Policy.</Text>
+        <Text style={styles.linkText} onPress={() => void openTerms()} accessibilityRole="link">
+          Terms
+        </Text>{' '}
+        and{' '}
+        <Text style={styles.linkText} onPress={() => void openPrivacyPolicy()} accessibilityRole="link">
+          Privacy Policy
+        </Text>
+        .
       </Text>
 
       {/* Bottom Create Account Link */}
@@ -139,7 +150,7 @@ export const SignInOptionsScreen: React.FC<SignInOptionsScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   formMessage: {
     marginTop: spacing.md,
   },
@@ -183,7 +194,7 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     textAlign: 'center',
     marginTop: spacing.sm,
-    color: '#697773',
+    color: colors.textMutedDark,
   },
   linkText: {
     color: colors.primaryDark,
@@ -204,4 +215,4 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     fontWeight: '700',
   },
-});
+}));

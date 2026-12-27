@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons, Feather } from '@expo/vector-icons';
-import { colors } from '../../theme';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { Icon } from './Icon';
+import { createThemedStyles, useTheme, iconSizes } from '../../theme';
 
 export interface CityData {
   id: string;
@@ -21,6 +21,8 @@ export const CityListCard: React.FC<CityListCardProps> = ({
   selectedId,
   onSelectCity,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <View style={styles.cardContainer}>
       {cities.map((city, index) => {
@@ -33,10 +35,13 @@ export const CityListCard: React.FC<CityListCardProps> = ({
               style={styles.itemRow}
               onPress={() => onSelectCity(city.id)}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`${city.name}, ${city.description}`}
+              accessibilityState={{ selected: isSelected }}
             >
               {/* Location Pin Icon in Soft Sage Box */}
               <View style={styles.iconBox}>
-                <Ionicons name="location-outline" size={22} color={colors.primaryDark} />
+                <Icon name="map-pin" size={iconSizes.action} color={colors.primaryDark} />
               </View>
 
               {/* City Details */}
@@ -48,9 +53,9 @@ export const CityListCard: React.FC<CityListCardProps> = ({
               {/* Trailing checkmark or chevron */}
               <View style={styles.trailingContainer}>
                 {isSelected ? (
-                  <Ionicons name="checkmark" size={20} color={colors.primary} />
+                  <Icon name="check" color={colors.primary} />
                 ) : (
-                  <Feather name="chevron-right" size={20} color={colors.primaryDark} />
+                  <Icon name="chevron-right" color={colors.primaryDark} />
                 )}
               </View>
             </TouchableOpacity>
@@ -63,14 +68,14 @@ export const CityListCard: React.FC<CityListCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   cardContainer: {
     backgroundColor: colors.surfaceWhite,
     borderRadius: 22,
     paddingVertical: 6,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: '#E0E5DF',
+    borderColor: colors.borderLight,
     marginVertical: 12,
   },
   itemRow: {
@@ -98,7 +103,7 @@ const styles = StyleSheet.create({
   },
   cityDesc: {
     fontSize: 13,
-    color: '#6B7C74',
+    color: colors.textSoft,
     fontWeight: '400',
   },
   trailingContainer: {
@@ -108,7 +113,7 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: 1,
-    backgroundColor: '#F0F3EF',
+    backgroundColor: colors.fieldMuted,
     marginLeft: 62,
   },
-});
+}));

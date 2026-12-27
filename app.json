@@ -5,16 +5,16 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.cliq.flip",
+      "bundleIdentifier": "com.theswippe.app",
       "associatedDomains": [
         "applinks:api.theswippe.com"
       ]
     },
     "android": {
-      "package": "com.cliq.flip",
+      "package": "com.theswippe.app",
       "adaptiveIcon": {
         "backgroundColor": "#D8F36A",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -31,6 +31,16 @@
               "scheme": "https",
               "host": "api.theswippe.com",
               "pathPrefix": "/p/"
+            },
+            {
+              "scheme": "https",
+              "host": "api.theswippe.com",
+              "pathPrefix": "/f/"
+            },
+            {
+              "scheme": "https",
+              "host": "api.theswippe.com",
+              "pathPrefix": "/l/"
             }
           ],
           "category": [
@@ -44,7 +54,20 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              "./node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf",
+              "./node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf",
+              "./node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf",
+              "./node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf",
+              "./node_modules/@expo-google-fonts/inter/800ExtraBold/Inter_800ExtraBold.ttf"
+            ]
+          }
+        }
+      ],
       "expo-image",
       "expo-status-bar",
       "expo-secure-store",
@@ -79,7 +102,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/android-icon-monochrome.png",
+          "icon": "./assets/notification-icon.png",
           "color": "#075E50",
           "defaultChannel": "price-drops"
         }

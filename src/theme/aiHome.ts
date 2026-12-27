@@ -9,10 +9,10 @@ export const aiHome = {
   homeIndicatorHeight: 34,
   bottomGap: 38,
   touchTarget: 44,
+  /** How far the header icons' touch areas reach into the gutter, so the icon itself ends 28 from the edge. */
+  headerActionsOutset: 6,
   /** Longest text the search boxes accept. */
   maxQueryLength: 255,
-  /** Back chevron: its width, height and line weight inside the 44pt glass circle. */
-  backChevron: { width: 7, height: 14, stroke: 2.2 },
   wordmark: {
     width: 260,
     height: 138,

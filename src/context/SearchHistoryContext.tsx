@@ -15,7 +15,8 @@ interface SearchHistoryValue extends HistoryState {
   /** Adds a finished search. Never changes between renders. */
   record: (data: AiSearchResponse) => void;
   remove: (id: string) => void;
-  clear: () => void;
+  /** Resolves false, after a message, when the account could not be cleared. */
+  clear: () => Promise<boolean>;
   refresh: () => Promise<unknown>;
 }
 

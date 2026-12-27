@@ -13,8 +13,13 @@ export * from './AiScreen';
 export * from './SearchHistoryScreen';
 export * from './ListScreen';
 export * from './SearchScreen';
+export * from './EditFavoritesScreen';
 export * from './SearchResultsScreen';
 export * from './DealScreen';
 
 export * from './ResetPasswordScreen';
 export * from './AccountScreen';
+export * from './HelpScreen';
+export * from './AboutScreen';
+export * from './AppearanceScreen';
+export * from './DeleteAccountScreen';

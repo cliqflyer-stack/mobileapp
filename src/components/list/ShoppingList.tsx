@@ -1,10 +1,18 @@
 import React, { useCallback, useMemo } from 'react';
-import { Feather } from '@expo/vector-icons';
-import { ActivityIndicator, SectionList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Icon } from '../ui/Icon';
+import { ActivityIndicator, SectionList, Text, TouchableOpacity, View } from 'react-native';
 import { useShoppingList } from '../../context/ShoppingListContext';
-import { formatPrice, groupByStore, ListItem, ListTarget, listTotal, MY_LIST_KEY, StoreGroup } from '../../data/listData';
+import {
+  formatPrice,
+  groupByStore,
+  ListItem,
+  ListTarget,
+  listTotal,
+  MY_LIST_KEY,
+  StoreGroup,
+} from '../../data/listData';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, lists, radii, spacing } from '../../theme';
+import { createThemedStyles, lists, radii, spacing, useTheme, iconSizes } from '../../theme';
 import { Button } from '../ui/Button';
 import { CalloutCard } from '../ui/CalloutCard';
 import { ListNotice } from './ListNotice';
@@ -33,6 +41,8 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
   onOpenStore,
   onBrowse,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const { items, status, stale, refresh, remove, setQuantity, setCompleted } = useShoppingList();
   // While loading, or when that failed, only the message shows.
@@ -58,7 +68,7 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
     ) : status === 'error' ? (
       <View style={styles.gap}>
         <CalloutCard
-          iconName="cloud-offline-outline"
+          iconName="wifi-off"
           title="Couldn't load your list"
           subtitle="Check your connection and try again."
         />
@@ -67,7 +77,7 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
     ) : (
       <View style={styles.gap}>
         <CalloutCard
-          iconName="list-outline"
+          iconName="list-checks"
           title="Your list is empty"
           subtitle="Tap Add Item to type one, or open a flyer and tap a product to circle it."
         />
@@ -140,7 +150,7 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
               <Text style={[styles.sectionTitle, fonts.semiBold]} numberOfLines={1}>
                 {section.merchantName}
               </Text>
-              <Feather name="chevron-right" size={18} color={colors.textMutedDark} />
+              <Icon name="chevron-right" size={iconSizes.control} color={colors.textMutedDark} />
             </TouchableOpacity>
           ) : (
             <Text style={[styles.sectionTitle, styles.grow, fonts.semiBold]} accessibilityRole="header" numberOfLines={1}>
@@ -175,7 +185,7 @@ export const ShoppingList: React.FC<ShoppingListProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   content: {
     flexGrow: 1,
     paddingHorizontal: lists.gutter,
@@ -240,17 +250,17 @@ const styles = StyleSheet.create({
   },
   totalTitle: {
     fontSize: lists.type.name,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   totalNote: {
     fontSize: lists.type.tiny,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   totalAmount: {
     flexShrink: 0,
     maxWidth: '60%',
     fontSize: lists.type.total,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   signIn: {
     minHeight: lists.touch,
@@ -261,4 +271,4 @@ const styles = StyleSheet.create({
     color: colors.primary,
     textDecorationLine: 'underline',
   },
-});
+}));

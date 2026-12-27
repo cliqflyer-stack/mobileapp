@@ -1,5 +1,6 @@
 import React from 'react';
 import { Image, ImageStyle, StyleProp, StyleSheet } from 'react-native';
+import { useTheme } from '../../theme';
 
 const LOGO_ASPECT_RATIO = 104 / 32; // Figma wordmark viewBox
 
@@ -18,9 +19,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   style,
   accessibilityLabel = 'Swippe',
 }) => {
+  // The dark wordmark disappears on dark backgrounds, so dark mode uses the white one.
+  const { scheme } = useTheme();
+  const white = variant === 'white' || scheme === 'dark';
   const calculatedWidth = width ?? Math.round(height * LOGO_ASPECT_RATIO);
   const source =
-    variant === 'white'
+    white
       ? require('../../../assets/images/logo-white.png')
       : require('../../../assets/images/logo.png');
 

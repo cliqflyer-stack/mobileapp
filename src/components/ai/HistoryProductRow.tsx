@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { SvgXml } from 'react-native-svg';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { Icon } from '../ui/Icon';
 import { formatPrice, ListProduct, unitLabel } from '../../data/listData';
 import { resolveMediaUri } from '../../services/api';
-import { aiHome, colors, fontFamilies, spacing } from '../../theme';
+import { createThemedStyles, aiHome, fontFamilies, spacing, useTheme, iconSizes } from '../../theme';
 import { CachedImage } from '../ui/CachedImage';
 import { Grayscale } from '../ui/Grayscale';
-import * as icons from './aiResultsSvgs';
 
 const { results, touchTarget } = aiHome;
 /** Grows the buttons to the 44pt minimum touch target without changing how they look. */
@@ -29,6 +27,8 @@ export const HistoryProductRow: React.FC<HistoryProductRowProps> = ({
   onViewFlyer,
   onToggleAdd,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [imageFailed, setImageFailed] = useState(false);
   const { name, brand, flyerId, offerStatus, priceCents, currency } = product;
   const note = offerStatus === 'current' ? null : INACTIVE_NOTE[offerStatus];
@@ -40,7 +40,7 @@ export const HistoryProductRow: React.FC<HistoryProductRowProps> = ({
     <View style={styles.row}>
       <Grayscale active={inactive} style={styles.thumb}>
         {imageFailed || !product.imageUrl ? (
-          <Feather name="image" size={results.type.heading} color={colors.aiTextMuted} />
+          <Icon name="image" size={results.type.heading} color={colors.aiTextMuted} />
         ) : (
           <CachedImage
             source={{ uri: resolveMediaUri(product.imageUrl) }}
@@ -77,7 +77,7 @@ export const HistoryProductRow: React.FC<HistoryProductRowProps> = ({
             accessibilityLabel={`View flyer with ${title}`}
             accessibilityState={{ disabled: inactive }}
           >
-            <SvgXml xml={icons.newspaper} {...icons.iconSize.newspaper} />
+            <Icon name="newspaper" size={iconSizes.small} color={colors.aiButton} />
             <Text style={styles.viewFlyerText}>View flyer</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -91,9 +91,9 @@ export const HistoryProductRow: React.FC<HistoryProductRowProps> = ({
             accessibilityState={{ selected: isAdded, disabled: inactive }}
           >
             {isAdded ? (
-              <Feather name="check" size={results.type.small} color={colors.surfaceWhite} />
+              <Icon name="check" size={results.type.small} color={colors.surfaceWhite} />
             ) : (
-              <SvgXml xml={icons.plus} {...icons.iconSize.plus} />
+              <Icon name="plus" size={iconSizes.small} color={colors.aiButton} />
             )}
             <Text style={[styles.addText, isAdded && styles.addedText]}>{isAdded ? 'Added' : 'Add item'}</Text>
           </TouchableOpacity>
@@ -103,7 +103,7 @@ export const HistoryProductRow: React.FC<HistoryProductRowProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: { flexDirection: 'row', gap: spacing.md },
   thumb: {
     width: results.thumbWidth,
@@ -137,4 +137,4 @@ const styles = StyleSheet.create({
   addText: { fontFamily: fontFamilies.interBold, fontSize: results.type.small, color: colors.aiInk },
   addedText: { color: colors.surfaceWhite },
   disabled: { opacity: 0.4 },
-});
+}));

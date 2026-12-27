@@ -1,11 +1,11 @@
 import React, { memo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { Icon } from '../ui/Icon';
 import { untilLabel } from '../../data/dates';
 import type { DealOffer } from '../../data/dealData';
 import { formatPrice, unitLabel } from '../../data/listData';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, radii, search, spacing } from '../../theme';
+import { createThemedStyles, radii, search, spacing, useTheme, iconSizes } from '../../theme';
 import { CachedImage } from '../ui/CachedImage';
 
 interface OfferCardProps {
@@ -20,6 +20,8 @@ interface OfferCardProps {
 
 /** One offer in the deal results (Figma 370:4). Its three buttons sit side by side for screen readers. */
 const OfferCardView: React.FC<OfferCardProps> = ({ offer, place, inList, onOpen, onOpenFlyer, onToggleList }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   const unit = unitLabel(offer.unit);
   const price = offer.priceCents === null ? 'See flyer for price' : formatPrice(offer.priceCents);
@@ -40,7 +42,7 @@ const OfferCardView: React.FC<OfferCardProps> = ({ offer, place, inList, onOpen,
           accessibilityLabel={`See ${offer.name} in the ${offer.merchantName} flyer`}
         >
           <Text style={[styles.flyerText, fonts.semiBold]}>See flyer</Text>
-          <Feather name="chevron-right" size={14} color={colors.primary} />
+          <Icon name="chevron-right" size={iconSizes.compact} color={colors.primary} />
         </TouchableOpacity>
       </View>
 
@@ -101,7 +103,7 @@ const OfferCardView: React.FC<OfferCardProps> = ({ offer, place, inList, onOpen,
         accessibilityState={{ selected: inList }}
       >
         <View style={[styles.add, inList && styles.added]}>
-          <Feather name={inList ? 'check' : 'plus'} size={18} color={inList ? colors.primaryDark : colors.textInverse} />
+          <Icon name={inList ? 'check' : 'plus'} size={iconSizes.control} color={inList ? colors.textOnLime : colors.textInverse} />
         </View>
       </TouchableOpacity>
     </View>
@@ -112,7 +114,7 @@ export const OfferCard = memo(OfferCardView);
 
 const PADDING = 14;
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     paddingHorizontal: PADDING,
     paddingBottom: PADDING,
@@ -217,4 +219,4 @@ const styles = StyleSheet.create({
   added: {
     backgroundColor: colors.accentLime,
   },
-});
+}));

@@ -1,14 +1,18 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, StyleSheet, TextInput } from 'react-native';
-import { colors, spacing } from '../theme';
+import { View, Text, TextInput } from 'react-native';
+import { createThemedStyles, spacing } from '../theme';
 import { AppHeader, Button, FormMessage, Input, ScreenWrapper } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useFocusOnArrival } from '../hooks/useFocusOnArrival';
+import { openPrivacyPolicy, openTerms } from '../services/support';
 import { ApiError } from '../services/http';
 import type { SessionUser } from '../services/session';
 import { validateEmail, validateName, validateNewPassword } from '../services/validation';
 
 interface CreateAccountScreenProps {
   onBack: () => void;
+  /** The screen Back leads to. */
+  backLabel?: string;
   /** The account exists and the person is signed in. */
   onSuccess: (user: SessionUser) => void;
   onNavigateToSignIn: () => void;
@@ -19,9 +23,11 @@ type FieldErrors = Partial<Record<Field, string>>;
 
 export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
   onBack,
+  backLabel,
   onSuccess,
   onNavigateToSignIn,
 }) => {
+  const styles = useStyles();
   const { registerWithEmail, signInWithGoogle, googleAvailable } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -29,8 +35,10 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'email' | 'google' | null>(null);
+  const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useFocusOnArrival(nameRef);
 
   const clear = (field: Field) => {
     setErrors((e) => ({ ...e, [field]: undefined }));
@@ -78,7 +86,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
   return (
     <ScreenWrapper>
       {/* Top Branding (Swippe + YOUR EVERYDAY ADVANTAGE) + Nav back to Welcome */}
-      <AppHeader onBack={onBack} backLabel="Back" rightAction="none" />
+      <AppHeader onBack={onBack} backLabel={backLabel} />
 
       {/* Screen Title */}
       <View style={styles.titleSection}>
@@ -110,6 +118,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
       {/* Form Fields */}
       <View style={styles.formContainer}>
         <Input
+          ref={nameRef}
           label="Name"
           placeholder="Your name"
           value={name}
@@ -173,9 +182,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
         <Button
           label="Create an account"
           showArrow
-          arrowPosition="left"
           variant="primary"
-          style={styles.createButton}
           loading={busy === 'email'}
           disabled={busy === 'google'}
           onPress={submit}
@@ -185,8 +192,14 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
       {/* Legal terms disclaimer */}
       <Text style={styles.termsText}>
         By creating an account, you agree to our{' '}
-        <Text style={styles.linkText}>Terms</Text> and{' '}
-        <Text style={styles.linkText}>Privacy Policy.</Text>
+        <Text style={styles.linkText} onPress={() => void openTerms()} accessibilityRole="link">
+          Terms
+        </Text>{' '}
+        and{' '}
+        <Text style={styles.linkText} onPress={() => void openPrivacyPolicy()} accessibilityRole="link">
+          Privacy Policy
+        </Text>
+        .
       </Text>
 
       {/* Bottom Sign-In Link */}
@@ -202,7 +215,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   soonText: {
     fontSize: 12,
     color: colors.textMutedDark,
@@ -253,17 +266,12 @@ const styles = StyleSheet.create({
   actionSection: {
     marginTop: spacing.xl,
   },
-  createButton: {
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.primary,
-  },
   termsText: {
     fontSize: 10.5,
     lineHeight: 15,
     textAlign: 'center',
     marginTop: 16,
-    color: '#697773',
+    color: colors.textMutedDark,
   },
   linkText: {
     color: colors.primaryDark,
@@ -284,4 +292,4 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     fontWeight: '700',
   },
-});
+}));

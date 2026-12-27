@@ -7,7 +7,7 @@ interface WeeklyFlyersScreenProps {
   /** Only this category's stores. Null shows every store. */
   category: Category | null;
   onBack: () => void;
-  onFlyerPress: (flyerId: string) => void;
+  onFlyerPress: (flyerId: string, listIds: string[]) => void;
 }
 
 /** Every current flyer, opened from "See all" on the home page. */
@@ -29,10 +29,12 @@ export const WeeklyFlyersScreen: React.FC<WeeklyFlyersScreenProps> = ({
   return (
     <FlyerListPage
       title="This week's flyers"
-      subtitle={category?.name ?? 'All stores'}
+      subtitle={category?.name}
+      grid
       emptyTitle={category ? `Nothing in ${category.name} this week` : 'No flyers this week'}
       load={load}
       onBack={onBack}
+      backLabel="Explore"
       onFlyerPress={onFlyerPress}
     />
   );

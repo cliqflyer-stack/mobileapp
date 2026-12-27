@@ -1,13 +1,19 @@
 import { Alert, Linking, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import { AppLink, parseAlertData } from '../navigation/links';
-import { colors } from '../theme';
+import { AlertTarget, parseAlertData } from '../navigation/links';
+import { lightColors } from '../theme';
 import { showMessage } from './feedback';
 import { api, ApiError } from './http';
 
 /** Android files alerts under this channel; the API names it when it sends one. */
 const CHANNEL_ID = 'price-drops';
+/** Set while alerts are switched off on this phone, so that signing in does not switch them on again. */
+const OFF_KEY = 'swippe:pref:alerts-off';
+
+/** This phone can switch alerts on and off. The web app has none. */
+export const HAS_ALERTS = true;
 
 // An alert that arrives while the app is open is still shown.
 Notifications.setNotificationHandler({
@@ -47,7 +53,7 @@ export async function enablePriceAlerts(): Promise<boolean> {
         name: 'Price drops',
         // eslint-disable-next-line import/namespace -- exported, but the plugin cannot read the package's compiled enums
         importance: Notifications.AndroidImportance.DEFAULT,
-        lightColor: colors.primary,
+        lightColor: lightColors.primary, // The LED is brand green in both themes
       });
     }
     let permission = await Notifications.getPermissionsAsync();
@@ -61,11 +67,39 @@ export async function enablePriceAlerts(): Promise<boolean> {
       if (!isAllowed(permission)) return false;
     }
     await registerDevice();
+    await AsyncStorage.removeItem(OFF_KEY);
     return true;
   } catch (err) {
     showMessage(
       'Price alerts',
       err instanceof ApiError ? err.message : "Alerts couldn't be turned on for this phone. Check your connection and try again.",
+    );
+    return false;
+  }
+}
+
+/** Whether alerts reach this phone: not switched off here, and allowed by the system. */
+export async function priceAlertsOn(): Promise<boolean> {
+  try {
+    if ((await AsyncStorage.getItem(OFF_KEY)) !== null) return false;
+    return isAllowed(await Notifications.getPermissionsAsync());
+  } catch {
+    return false;
+  }
+}
+
+/** Stops alerts on this phone only. The bells stay as they are. False when the server could not be told. */
+export async function disablePriceAlerts(): Promise<boolean> {
+  try {
+    // First, so that a launch in between cannot register the phone again.
+    await AsyncStorage.setItem(OFF_KEY, '1');
+    await api<null>('/api/v1/me/push-device', { method: 'DELETE' });
+    return true;
+  } catch (err) {
+    await AsyncStorage.removeItem(OFF_KEY).catch(() => undefined);
+    showMessage(
+      'Price alerts',
+      err instanceof ApiError ? err.message : "Alerts couldn't be switched off. Check your connection and try again.",
     );
     return false;
   }
@@ -77,20 +111,20 @@ export async function enablePriceAlerts(): Promise<boolean> {
  */
 export async function syncPushDevice(): Promise<void> {
   try {
-    if (isAllowed(await Notifications.getPermissionsAsync())) await registerDevice();
+    if (await priceAlertsOn()) await registerDevice();
   } catch {
     // Offline, or a simulator without push.
   }
 }
 
 /** Calls back when an alert is tapped, also for the one that started the app. */
-export function onPriceAlertOpened(open: (link: Extract<AppLink, { kind: 'flyer' }>) => void): () => void {
+export function onPriceAlertOpened(open: (target: AlertTarget) => void): () => void {
   const handle = (response: Notifications.NotificationResponse | null) => {
     if (!response) return;
     // Without this, the same alert would open again the next time the app subscribes.
     Notifications.clearLastNotificationResponse();
-    const link = parseAlertData(response.notification.request.content.data);
-    if (link) open(link);
+    const target = parseAlertData(response.notification.request.content.data);
+    if (target) open(target);
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
   handle(Notifications.getLastNotificationResponse());

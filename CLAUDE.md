@@ -102,15 +102,15 @@ Components are structured as typed functional components (`React.FC<Props>`) wit
 1. **Explicit TypeScript Interface**: Props defining visual variants, callbacks, and optional overrides.
 2. **Accessible Touch Targets**: Wrapping interactive elements with `TouchableOpacity` (or `Pressable`), `activeOpacity={0.7}`, and descriptive `accessibilityLabel`.
 3. **Compound/Composed Components**:
-   - [`AppHeader`](file:///Users/deepsoni/flip/src/components/ui/AppHeader.tsx): Multi-mode navigation header (Branded flip row, Back button, Notifications bell, More options, Centered title).
-   - [`Button`](file:///Users/deepsoni/flip/src/components/ui/Button.tsx): Variants (`primary`, `secondary`, `social`, `outline`, `text`, `iconOnly`).
+   - [`AppHeader`](src/components/ui/AppHeader.tsx): The shared headers (section 5).
+   - [`Button`](src/components/ui/Button.tsx): Variants (`primary`, `secondary`, `social`, `outline`, `danger`, `text`) and shapes (`pill`, `card`).
    - [`Input`](file:///Users/deepsoni/flip/src/components/ui/Input.tsx): Form inputs with floating labels, icons, error messages, and password toggles.
    - [`Badge`](file:///Users/deepsoni/flip/src/components/ui/Badge.tsx): Chips, squircles, and hero stickers (`Chip`, `IconBadge`, `HeroSticker`).
    - [`CalloutCard`](file:///Users/deepsoni/flip/src/components/ui/CalloutCard.tsx): Information callouts and feature hints.
    - [`CityItem`](file:///Users/deepsoni/flip/src/components/ui/CityItem.tsx): Location selector card with radio states.
    - [`ScreenWrapper`](file:///Users/deepsoni/flip/src/components/ui/ScreenWrapper.tsx): Safe area and keyboard avoidance wrapper.
    - [`ScreenSwitcher`](file:///Users/deepsoni/flip/src/components/ui/ScreenSwitcher.tsx): Floating screen tester and debugger.
-   - [`FlyerCard`](file:///Users/deepsoni/flip/src/components/ui/FlyerCard.tsx): Store flyer cards with logos, badges, high-res preview images, deal chips, and favorite heart toggles.
+   - [`FlyerCard`](file:///Users/deepsoni/flip/src/components/ui/FlyerCard.tsx): Store flyer cards with logos, badges, high-res preview images, and favorite heart toggles.
    - [`DealTicket`](file:///Users/deepsoni/flip/src/components/ui/DealTicket.tsx): Perforated deal cards with left/right ticket cutouts, product images, store distance, and plus-circle actions.
    - [`FloatingTabBar`](file:///Users/deepsoni/flip/src/components/ui/FloatingTabBar.tsx): Translucent bottom dock navigation bar (`Explore`, `List`, `History`, `Account`).
 
@@ -121,7 +121,7 @@ Components are structured as typed functional components (`React.FC<Props>`) wit
 - **Core Framework**: React 19.3.0, React Native 0.88.0.
 - **Platform Runtime**: Expo SDK 58 (`expo: ~58.0.19`).
 - **Safe Area**: `react-native-safe-area-context` (`~5.10.1`).
-- **Icons**: `@expo/vector-icons` (`^15.0.2`).
+- **Icons**: `lucide-react-native` through the `Icon` component (section 5).
 - **Status Bar**: `expo-status-bar` (`~58.0.4`).
 - **Web Support**: `react-native-web` (`^0.21.4`).
 - **Bundler & Build Tool**: Metro via Expo CLI.
@@ -155,20 +155,51 @@ Components are structured as typed functional components (`React.FC<Props>`) wit
 
 ## 5. Icon System
 
-### Icon Library
-The application standardizes on `@expo/vector-icons`, primarily utilizing:
-- `Feather`: Clean geometric line icons (`search`, `map`, `bell`, `heart`, `plus-circle`, `check-circle`, `info`, `compass`, `user`, `arrow-left`, `chevron-down`).
-- `Ionicons`: Filled & brand icons (`sparkles`, `bookmark-outline`, social icons).
-- `MaterialCommunityIcons`: Specialized utility icons (`format-list-checks`, `history`).
+### One component
+Every icon goes through [`Icon`](src/components/ui/Icon.tsx), which draws [Lucide](https://lucide.dev), the set used in the Figma file:
 
-### Icon Sizing Guidelines
-| Context | Icon Size | Color Token |
+```tsx
+<Icon name="bell" />                                        // 20pt, primaryDark
+<Icon name="heart" filled={saved} color={saved ? colors.favourite : colors.primaryDark} />
+<Icon name="chevron-right" size={iconSizes.small} color={colors.textMutedDark} />
+```
+
+- To use a new icon, add it to the `ICONS` map in `Icon.tsx` with its own import (`lucide-react-native/icons/<name>`), so the whole set is not bundled.
+- Props that take an icon are typed `IconName`, never `string`.
+- Do not import `@expo/vector-icons` in screens. It is only used for the Facebook and Apple logos in `Button.tsx`; Google's mark is `googleMark.ts`.
+- Icons Lucide does not have stay as SVG: the SwippeAI tab mark, the AI emblem, the microphone and the list tick circle (`ListCountIcon`).
+- Figma layers called `arrow-left` / `arrow-right` are mostly drawn as chevrons. Follow the drawing: Back is always `chevron-left`.
+
+### Sizes (`iconSizes` in `src/theme/icons.ts`)
+| Token | Size | Use |
 | :--- | :--- | :--- |
-| Inline captions / info | 12px – 14px | `colors.textMutedDark` |
-| Form search / quick actions | 18px – 20px | `colors.primaryDark` / `colors.textMutedDark` |
-| Floating dock tabs | 20px | `colors.primary` (active) / `colors.textMutedDark` |
-| Primary buttons & action badges | 22px – 24px | `colors.textInverse` / `colors.primaryDark` |
-| Standalone badge icons | 48px badge, 22px icon | `colors.primaryDark` on `colors.accentLime` |
+| `inline` | 13 | Beside small print |
+| `compact` | 14 | Chips, steppers |
+| `small` | 16 | Trailing chevrons, small buttons |
+| `control` | 18 | Fields, pills |
+| `standard` | 20 | Headers, buttons, tabs, icon tiles (the default) |
+| `action` | 22 | Add actions on cards |
+| `header` | 24 | History and list buttons on AI screens and the store flyer |
+| `hero` | 32 | The one large icon of a screen |
+
+### Headers (`src/components/ui/AppHeader.tsx`)
+| Component | Layout | Screens |
+| :--- | :--- | :--- |
+| `AppHeader` | Logo, caption; back link below | Sign-in screens, Account |
+| `TitleHeader` | Back, centred caption, one action | Search, Favourite stores, Deal details, Watch list |
+| `PageHeader` | Back link and logo, large title and subtitle below | Settings pages, flyer lists (fixed) |
+| `BackLink` | Chevron and the name of the destination | Store flyer, SwippeAI, Search history |
+| `HeaderButton` | One icon in a 44pt target | Inside any header |
+| `HeaderMenu` | The choices behind a menu button in the top right | Store flyer |
+| `HeaderListButton` | Shopping list icon with its count | SwippeAI results, store flyer |
+
+The only header bell is on the shopping list, and it opens the Watch list, where price drops show. Use these instead of building a header in a screen.
+
+### Buttons (`src/components/ui/Button.tsx`)
+A 50pt pill by default; `shape="card"` is the 52pt squarer button of the settings pages. `showArrow` puts a chevron before the label on the button that moves a flow forward. `variant="danger"` is for deleting.
+
+### Bottom sheets (`src/components/ui/BottomSheet.tsx`)
+For a short set of choices or fields over a screen, such as `WatchWordSheet` and the search filters. It slides up from the bottom and down again (also when its top is swiped down), moves up with the keyboard, scrolls its content, and keeps `footer` buttons in view. Pass `locked` while it must not be closed.
 
 ---
 
@@ -188,6 +219,7 @@ The application standardizes on `@expo/vector-icons`, primarily utilizing:
   maxWidth: '90%',
   alignSelf: 'center',
   ```
+- Pages under the tab bar run to the bottom edge of the screen, behind the bar. Scrolling `ScreenWrapper` pages pass `clearsTabBar`; other lists add `useTabBarClearance()` to their bottom padding. The bar's glass (`tabBarGlassFill`) is dense on purpose: its labels must keep 4.5:1 contrast over any flyer.
 - Screens wrap content with `ScreenWrapper` to handle safe area insets on notches, Dynamic Island, and Android navigation bars.
 
 ---
@@ -240,3 +272,8 @@ Screen navigation is state-driven in `App.tsx` (`currentScreen: ScreenId`):
 - Successful login from `EmailSignInScreen` redirects the user directly to `'explore'`.
 - Social logins and new account creation also route to `'explore'`.
 - The user can navigate back to location settings or switch screens via the interactive `ScreenSwitcher` component.
+
+### First-time tour (`src/components/tour/`)
+Dims Explore and highlights one part of it at a time. It shows once per phone to people who are not signed in (`src/services/tour.ts`), and again from Account or Help & support.
+- To add a step, add it to `src/data/tourSteps.ts` with a new `TourTargetId`, then spread `useTourTarget(id)` on the view it points at (`collapsable={false}` on a plain `View`).
+- Every target must be on Explore or the tab bar, and in view without scrolling.

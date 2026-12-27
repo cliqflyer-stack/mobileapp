@@ -20,8 +20,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { SvgXml } from 'react-native-svg';
-import { colors, radii, spacing } from '../theme';
+import { createThemedStyles, radii, spacing, useTheme, iconSizes } from '../theme';
 import {
   ScreenWrapper,
   FlyerCard,
@@ -31,10 +30,11 @@ import {
   Button,
 } from '../components/ui';
 import { FlyerCarousel } from '../components/home/FlyerCarousel';
-import * as icons from '../components/home/homeIcons';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { favoriteFromFlyer, useFavoriteStores } from '../context/FavoriteStoresContext';
+import { useShoppingList } from '../context/ShoppingListContext';
+import { cleanName, MY_LIST } from '../data/listData';
 import {
   ALL_STORES_CATEGORY_ID,
   getFlyers,
@@ -44,18 +44,19 @@ import {
   DynamicDeal,
 } from '../services/api';
 import { StoreFlyer } from '../data/flyerData';
+import { Icon } from '../components/ui/Icon';
+import { useTourTarget } from '../components/tour/TourTargets';
 
 interface ExploreScreenProps {
   onLocationPress?: () => void;
   /** The chosen city, e.g. "Markham, ON". */
   cityName?: string;
-  onNotificationsPress?: () => void;
   /** Opens the search page. */
   onSearchPress: () => void;
   onMapPress?: () => void;
   /** Opens a flyer, zoomed in on a product when one is given. */
-  onFlyerPress?: (flyerId: string, productId?: string) => void;
-  onDealPress?: (dealTitle: string) => void;
+  /** `listIds` are the flyers shown on the page, in order. */
+  onFlyerPress?: (flyerId: string, productId?: string, listIds?: string[]) => void;
   /** Opens every flyer of the chosen category, null for every store. */
   onSeeAllFlyers: (category: Category | null) => void;
 }
@@ -67,6 +68,8 @@ const CAROUSEL_LIMIT = 5;
 /** Height range of a tall flyer card's picture. */
 const TALL_IMAGE = { min: 200, max: 418 };
 const HEADER_BUTTON_WIDTH = 38;
+/** From the edge of the header's search button to the icon in it. */
+const HEADER_ICON_INSET = (HEADER_BUTTON_WIDTH - iconSizes.standard) / 2;
 /** How far the page scrolls before the search row is out of sight: its top margin and height. */
 const SEARCH_ROW_END = spacing.sm + 48;
 /** How long the header's search button takes to appear or leave. */
@@ -75,15 +78,17 @@ const REVEAL_MS = 180;
 export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   onLocationPress,
   cityName,
-  onNotificationsPress,
   onSearchPress,
   onMapPress,
   onFlyerPress,
-  onDealPress,
   onSeeAllFlyers,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   /** The tapped chip, null until one is tapped. */
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  /** The heart beside the chips: only the favourite stores, instead of a category. */
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   /** Null until the first answer from the API or the cache. */
   const [loadedFlyers, setLoadedFlyers] = useState<StoreFlyer[] | null>(null);
@@ -94,9 +99,14 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   /** Null until the deals feed has answered. */
   const [dynamicDeals, setDynamicDeals] = useState<DynamicDeal[] | null>(null);
   const favoriteStores = useFavoriteStores();
+  const list = useShoppingList();
   const [columnWidth, setColumnWidth] = useState(0);
   const fonts = useInterFonts();
   const reduceMotion = useReduceMotion();
+  // What the first-time tour points at on this page.
+  const locationTarget = useTourTarget('location');
+  const searchTarget = useTourTarget('search');
+  const flyersTarget = useTourTarget('flyers');
 
   // Scrolling fades the search row out. Once it is gone, the header offers search instead.
   const scrollY = useSharedValue(0);
@@ -121,6 +131,9 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   });
   const searchButtonStyle = useAnimatedStyle(() => ({
     width: HEADER_BUTTON_WIDTH * reveal.value,
+    // Space after the city, and the icon (not its touch area) on the page margin. Neither while hidden.
+    marginLeft: spacing.sm * reveal.value,
+    marginRight: -HEADER_ICON_INSET * reveal.value,
     opacity: reveal.value,
     transform: [{ scale: 0.6 + 0.4 * reveal.value }],
   }));
@@ -152,13 +165,15 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
   // The API's first category until one is tapped, or when the tapped one has since been removed.
   const activeCategory = categories.find((c) => c.id === selectedCategory) ?? categories[0];
-  // Everything below the chips shows only the stores of the chosen category.
+  // Everything below the chips shows only the stores of the chosen category, or the favourite ones.
   const inCategory = ({ categoryId }: { categoryId?: string | null }) =>
     !activeCategory || activeCategory.id === ALL_STORES_CATEGORY_ID || categoryId === activeCategory.id;
-  const dynamicFlyers = (loadedFlyers ?? []).filter(inCategory);
+  const isShown = (item: { categoryId?: string | null; merchantId: string | null }) =>
+    favoritesOnly ? favoriteStores.has(item.merchantId) : inCategory(item);
+  const dynamicFlyers = (loadedFlyers ?? []).filter(isShown);
   const hasNoFlyers = loadedFlyers?.length === 0;
-  const noneInCategory = loadedFlyers !== null && dynamicFlyers.length === 0;
-  const deals = (dynamicDeals ?? []).filter(inCategory);
+  const noneShown = loadedFlyers !== null && dynamicFlyers.length === 0;
+  const deals = (dynamicDeals ?? []).filter(isShown);
   const couldNotLoad = flyersFailed && loadedFlyers === null;
   // The banner advertises the biggest price cut found on the current flyers.
   const largeText = useWindowDimensions().fontScale > 1.3;
@@ -207,13 +222,36 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     if (store) favoriteStores.toggle(store);
   };
 
-  const openFlyer = (flyerId: string, productId?: string) => onFlyerPress?.(flyerId, productId);
+  /** The list item a deal stands for: its product, or what was typed in for it when it has none. */
+  const listedAs = ({ product, title, merchantId }: DynamicDeal) => {
+    if (product) return list.has(product.productId) ? product.productId : undefined;
+    const name = cleanName(title);
+    return list.items.find((i) => i.source === 'custom' && i.name === name && i.merchantId === merchantId)?.productId;
+  };
+  const toggleDeal = (deal: DynamicDeal) => {
+    const listed = listedAs(deal);
+    if (listed) list.remove(listed);
+    else if (deal.product) list.add(deal.product);
+    else {
+      const { merchantId, storeName } = deal;
+      list.addCustom(deal.title, merchantId ? { merchantId, merchantName: storeName } : MY_LIST);
+    }
+  };
+
+  const openFlyer = (flyerId: string, productId?: string) => 
+    onFlyerPress?.(flyerId, productId, dynamicFlyers.map((flyer) => flyer.id));
+  /** Opens a deal's flyer on its product, or the store's flyer when it names none. Undefined without either. */
+  const dealOpener = ({ flyerId, merchantId, product }: DynamicDeal) => {
+    const target = flyerId ?? (merchantId && loadedFlyers?.find((f) => f.merchantId === merchantId)?.id);
+    return target ? () => openFlyer(target, product?.productId) : undefined;
+  };
   const openMap = onMapPress || (() => showToast('Map', 'Opening neighbourhood map'));
 
   return (
     <View style={styles.outerContainer}>
       <ScreenWrapper
         scrollable
+        clearsTabBar
         contentContainerStyle={styles.scrollContent}
         style={styles.screenWrapper}
         scrollProps={{
@@ -240,6 +278,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
               <View style={styles.headerActions}>
                 <TouchableOpacity
+                  {...locationTarget}
                   onPress={onLocationPress || (() => showToast('Location', `${cityName ?? 'No city'} selected`))}
                   activeOpacity={0.7}
                   style={styles.locationPill}
@@ -250,7 +289,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   <Text style={[styles.locationText, fonts.semiBold]} numberOfLines={1}>
                     {(cityName ?? 'Choose location').toUpperCase()}
                   </Text>
-                  <SvgXml xml={icons.chevronDown} />
+                  <Icon name="chevron-down" size={iconSizes.inline} color={colors.textMutedDark} />
                 </TouchableOpacity>
 
                 {/* Only when the search field has scrolled out of sight */}
@@ -269,19 +308,9 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                     accessibilityRole="button"
                     accessibilityLabel="Search"
                   >
-                    <SvgXml xml={icons.headerSearch} />
+                    <Icon name="search" />
                   </TouchableOpacity>
                 </Animated.View>
-
-                <TouchableOpacity
-                  onPress={onNotificationsPress || (() => showToast('Notifications', 'No new notifications'))}
-                  activeOpacity={0.7}
-                  style={styles.headerButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Notifications"
-                >
-                  <SvgXml xml={icons.bell} />
-                </TouchableOpacity>
               </View>
             </View>
             <Animated.View style={[styles.headerLine, headerLineStyle]} />
@@ -290,7 +319,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
       >
         <View onLayout={(e) => setColumnWidth(e.nativeEvent.layout.width)}>
           {/* Search + Map */}
-          <Animated.View style={[styles.discoveryRow, searchRowStyle]}>
+          <Animated.View {...searchTarget} style={[styles.discoveryRow, searchRowStyle]}>
             <TouchableOpacity
               onPress={onSearchPress}
               activeOpacity={0.8}
@@ -298,7 +327,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               accessibilityRole="search"
               accessibilityLabel="Search stores, flyers and products"
             >
-              <SvgXml xml={icons.fieldSearch} />
+              <Icon name="search" />
               <Text style={[styles.searchPlaceholder, fonts.regular]} numberOfLines={1}>
                 Search stores, flyers &amp; products
               </Text>
@@ -311,7 +340,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               accessibilityRole="button"
               accessibilityLabel="View map"
             >
-              <SvgXml xml={icons.map} />
+              <Icon name="map" size={iconSizes.control} />
               <Text style={[styles.quickActionLabel, fonts.bold]}>Map</Text>
             </TouchableOpacity>
           </Animated.View>
@@ -319,18 +348,36 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           {/* Categories Horizontal Scroll */}
           {categories.length > 0 && (
           <View style={styles.categoriesSection}>
+            {/* Stays put: the chips scroll out of sight at the line. */}
+            <TouchableOpacity
+              onPress={() => setFavoritesOnly((on) => !on)}
+              activeOpacity={0.7}
+              style={styles.favoritesFilter}
+              accessibilityRole="button"
+              accessibilityState={{ selected: favoritesOnly }}
+              accessibilityLabel="Show only favourite stores"
+            >
+              <View style={styles.favoritesIcon}>
+                <Icon name="heart" filled color={favoritesOnly ? colors.favourite : colors.textMuted} />
+              </View>
+            </TouchableOpacity>
+            <View style={styles.categoriesDivider} />
             <ScrollView
               horizontal
+              style={styles.categoriesScroll}
               showsHorizontalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.categoriesContent}
             >
               {categories.map((cat) => {
-                const isSelected = cat.id === activeCategory?.id;
+                const isSelected = !favoritesOnly && cat.id === activeCategory?.id;
                 return (
                   <TouchableOpacity
                     key={cat.id}
-                    onPress={() => setSelectedCategory(cat.id)}
+                    onPress={() => {
+                      setFavoritesOnly(false);
+                      setSelectedCategory(cat.id);
+                    }}
                     activeOpacity={0.8}
                     style={[
                       styles.categoryBadge,
@@ -382,59 +429,72 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           )}
 
           {/* This week's flyers: the first stores, swiped sideways */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
-              This week&apos;s flyers
-            </Text>
-            {dynamicFlyers.length > 0 && (
-              <TouchableOpacity
-                onPress={() =>
-                  onSeeAllFlyers(
-                    activeCategory && activeCategory.id !== ALL_STORES_CATEGORY_ID ? activeCategory : null,
-                  )
+          <View {...flyersTarget} collapsable={false} style={styles.section}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
+                This week&apos;s flyers
+              </Text>
+              {/* The page behind it has no favourites filter; the cards below already show them all. */}
+              {dynamicFlyers.length > 0 && !favoritesOnly && (
+                <TouchableOpacity
+                  onPress={() =>
+                    onSeeAllFlyers(
+                      activeCategory && activeCategory.id !== ALL_STORES_CATEGORY_ID ? activeCategory : null,
+                    )
+                  }
+                  activeOpacity={0.7}
+                  hitSlop={LINK_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel="See all of this week's flyers"
+                >
+                  <Text style={[styles.sectionLink, fonts.semiBold]}>See all</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {couldNotLoad ? (
+              <>
+                <CalloutCard
+                  iconName="wifi-off"
+                  title="Couldn't load flyers"
+                  subtitle="Check your connection and try again."
+                />
+                <Button label="Try again" variant="secondary" onPress={retry} />
+              </>
+            ) : hasNoFlyers ? (
+              <CalloutCard
+                iconName="newspaper"
+                title="No flyers this week"
+                subtitle="New flyers show up here as stores publish them."
+              />
+            ) : noneShown && favoritesOnly ? (
+              <CalloutCard
+                iconName="heart"
+                title={favoriteStores.stores.length === 0 ? 'No favourite stores yet' : 'Nothing from your favourites this week'}
+                subtitle={
+                  favoriteStores.stores.length === 0
+                    ? 'Tap the heart on a flyer and its store shows up here.'
+                    : 'Their new flyers show up here as they are published.'
                 }
-                activeOpacity={0.7}
-                hitSlop={LINK_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel="See all of this week's flyers"
-              >
-                <Text style={[styles.sectionLink, fonts.semiBold]}>See all</Text>
-              </TouchableOpacity>
+              />
+            ) : noneShown ? (
+              <CalloutCard
+                iconName="newspaper"
+                title={`Nothing in ${activeCategory?.name} this week`}
+                subtitle="Pick another category to see more flyers."
+              />
+            ) : (
+              <FlyerCarousel
+                // A new filter starts at its first store.
+                key={favoritesOnly ? 'favorites' : (activeCategory?.id ?? ALL_STORES_CATEGORY_ID)}
+                flyers={dynamicFlyers.slice(0, CAROUSEL_LIMIT)}
+                gutter={GUTTER}
+                favorites={favorites}
+                onToggleFavorite={toggleFavorite}
+                onFlyerPress={openFlyer}
+              />
             )}
           </View>
-
-          {couldNotLoad ? (
-            <>
-              <CalloutCard
-                iconName="cloud-offline-outline"
-                title="Couldn't load flyers"
-                subtitle="Check your connection and try again."
-              />
-              <Button label="Try again" variant="secondary" onPress={retry} />
-            </>
-          ) : hasNoFlyers ? (
-            <CalloutCard
-              iconName="newspaper-outline"
-              title="No flyers this week"
-              subtitle="New flyers show up here as stores publish them."
-            />
-          ) : noneInCategory ? (
-            <CalloutCard
-              iconName="newspaper-outline"
-              title={`Nothing in ${activeCategory?.name} this week`}
-              subtitle="Pick another category to see more flyers."
-            />
-          ) : (
-            <FlyerCarousel
-              // A new category starts at its first store.
-              key={activeCategory?.id ?? ALL_STORES_CATEGORY_ID}
-              flyers={dynamicFlyers.slice(0, CAROUSEL_LIMIT)}
-              gutter={GUTTER}
-              favorites={favorites}
-              onToggleFavorite={toggleFavorite}
-              onFlyerPress={openFlyer}
-            />
-          )}
 
           {/* Every store after the first, as a tall card with its deals */}
           <View style={styles.tallCards}>
@@ -452,7 +512,6 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 imageHeight={Math.round(
                   Math.min(TALL_IMAGE.max, Math.max(TALL_IMAGE.min, columnWidth * flyer.flyerAspectRatio)),
                 )}
-                deals={flyer.deals}
                 isFavorite={favorites.has(flyer.id)}
                 onToggleFavorite={() => toggleFavorite(flyer.id)}
                 onPress={() => openFlyer(flyer.id)}
@@ -464,7 +523,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           {/* An empty feed keeps the heading, so the map stays one tap away. */}
           {dynamicDeals !== null && (deals.length > 0 || dynamicFlyers.length > 0) && (
             <>
-              <View style={[styles.sectionHeaderRow, styles.dealsHeading]}>
+              <View style={[styles.sectionHeaderRow, styles.section, styles.dealsHeading]}>
                 <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
                   Deals near you
                 </Text>
@@ -481,7 +540,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
               {deals.length === 0 && (
                 <CalloutCard
-                  iconName="pricetag-outline"
+                  iconName="tag"
                   title="No deals right now"
                   subtitle="Browse the stores around you on the map."
                   style={styles.noDeals}
@@ -496,8 +555,9 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   title={deal.title}
                   details={deal.details}
                   price={deal.priceText}
-                  onPress={() => onDealPress?.(deal.title)}
-                  onAdd={() => showToast('Added', `${deal.title} added to shopping list`)}
+                  onPress={dealOpener(deal)}
+                  isAdded={listedAs(deal) !== undefined}
+                  onAdd={() => toggleDeal(deal)}
                 />
               ))}
             </>
@@ -505,15 +565,12 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
           {(dynamicFlyers.length > 0 || deals.length > 0) && (
             <View style={styles.priceNote}>
-              <SvgXml xml={icons.info} />
+              <Icon name="info" size={iconSizes.inline} color={colors.textMutedDark} />
               <Text style={[styles.priceNoteText, fonts.regular]}>
                 Prices in CAD and can change. Check in store before you buy.
               </Text>
             </View>
           )}
-
-          {/* Bottom space padding so scroll content clears the floating tab bar */}
-          <View style={styles.bottomDockSpacer} />
         </View>
       </ScreenWrapper>
     </View>
@@ -523,9 +580,11 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 // Grow small targets to 44pt.
 const CHIP_SLOP = { top: 10, bottom: 10, left: 4, right: 4 };
 const LINK_SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
+/** Space around the heart, filled when it is on. */
+const FAVORITES_ICON_INSET = 6;
 const LOCATION_SLOP = { top: 14, bottom: 14, left: 8, right: 4 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   outerContainer: {
     flex: 1,
     backgroundColor: colors.background,
@@ -535,7 +594,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: GUTTER,
-    paddingBottom: 40,
   },
   header: {
     paddingHorizontal: GUTTER,
@@ -563,22 +621,18 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    // The bell's 20pt glyph, not its 38pt target, ends on the page margin.
-    marginRight: -9,
   },
   locationPill: {
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginRight: spacing.sm,
   },
   locationText: {
     flexShrink: 1,
     fontSize: 11,
     color: colors.textMutedDark,
   },
-  // Glyph centres 38pt apart.
   headerButton: {
     width: HEADER_BUTTON_WIDTH,
     height: 44,
@@ -611,7 +665,9 @@ const styles = StyleSheet.create({
     width: 52,
     height: 48,
     borderRadius: 14,
-    backgroundColor: colors.mapActionBg,
+    borderWidth: 1,
+    borderColor: colors.borderButton,
+    backgroundColor: colors.surfaceWhite,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -621,11 +677,34 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   categoriesSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginTop: 18,
     marginHorizontal: -GUTTER,
   },
+  // 44pt tall to tap, without making the row taller than its chips.
+  favoritesFilter: {
+    height: 44,
+    marginVertical: -spacing.sm,
+    // Puts the heart itself, not the padding around it, on the page margin.
+    paddingLeft: GUTTER - FAVORITES_ICON_INSET,
+    paddingRight: spacing.xs,
+    justifyContent: 'center',
+  },
+  favoritesIcon: {
+    padding: FAVORITES_ICON_INSET,
+  },
+  categoriesDivider: {
+    width: 1,
+    height: spacing.xl,
+    backgroundColor: colors.textMuted,
+  },
+  categoriesScroll: {
+    flex: 1,
+  },
   categoriesContent: {
-    paddingHorizontal: GUTTER,
+    paddingLeft: spacing.md,
+    paddingRight: GUTTER,
     gap: spacing.sm,
   },
   categoryBadge: {
@@ -646,7 +725,7 @@ const styles = StyleSheet.create({
     color: colors.surfaceWhite,
   },
   categoryBadgeTextInactive: {
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   savingsBanner: {
     backgroundColor: colors.accentLime,
@@ -660,7 +739,7 @@ const styles = StyleSheet.create({
   },
   bannerPercentText: {
     fontSize: 52,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   // With large text the copy goes under the number instead of being squeezed beside it.
   savingsBannerStacked: {
@@ -678,18 +757,21 @@ const styles = StyleSheet.create({
   },
   bannerHeadline: {
     fontSize: 16,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   bannerSubhead: {
     fontSize: 11,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 18,
     marginBottom: 18,
+  },
+  // Outside the heading's row, so the tour's highlight starts at the words.
+  section: {
+    marginTop: 18,
   },
   sectionTitle: {
     fontSize: 18,
@@ -719,7 +801,4 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.textMutedDark,
   },
-  bottomDockSpacer: {
-    height: 80,
-  },
-});
+}));

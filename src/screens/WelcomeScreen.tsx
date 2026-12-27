@@ -1,8 +1,8 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import {  } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, { Easing, FadeIn } from 'react-native-reanimated';
-import { colors, spacing, radii } from '../theme';
+import { createThemedStyles, spacing, radii } from '../theme';
 import { AppHeader, Button, Chip, ScreenWrapper } from '../components/ui';
 
 interface WelcomeScreenProps {
@@ -25,9 +25,10 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onSignIn,
   onContinueAsGuest,
 }) => {
+  const styles = useStyles();
   return (
     <ScreenWrapper contentContainerStyle={styles.content}>
-      <AppHeader rightAction="bell" onRightPress={() => {}} />
+      <AppHeader />
 
       <Animated.View entering={enter(0)} style={styles.hero}>
         <Image
@@ -54,7 +55,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         <Button
           label="Create an account"
           showArrow
-          arrowPosition="left"
           variant="primary"
           style={styles.primaryButton}
           onPress={onCreateAccount}
@@ -85,7 +85,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   content: {
     paddingHorizontal: spacing['2xl'],
     gap: 18,
@@ -146,4 +146,4 @@ const styles = StyleSheet.create({
     lineHeight: 13.5,
     color: colors.textMutedDark,
   },
-});
+}));

@@ -40,6 +40,7 @@ export interface FlyerProduct {
   name: string;
   brand: string;
   unit?: string;
+  category?: string;
   /** The offer price, else the regular one. Null when the flyer shows neither. */
   price: number | null;
   imageUrl: string;
@@ -48,12 +49,15 @@ export interface FlyerProduct {
 export interface StoreFlyer {
   id: string;
   merchantId: string | null;
+  /** The one store the flyer is for; null when it runs at every store of the merchant. Set on a single flyer. */
+  storeLocationId?: string | null;
   /** The store's category. Set on the flyer list, where the home page filters by it. */
   categoryId?: string | null;
   storeName: string;
   storeLogoInitial: string;
   storeLogoBg: string;
   storeLogoColor?: string;
+  storeLogoUrl?: string;
   badgeText: string;
   badgeVariant?: 'lime' | 'dark' | 'red';
   flyerDate: string;
@@ -62,8 +66,6 @@ export interface StoreFlyer {
   hotspots: Hotspot[];
   /** Every product on the flyer. Set on the flyer list, where the home search reads it. */
   products?: FlyerProduct[];
-  /** A few priced products from the flyer, shown as chips on its home card. */
-  deals?: { title: string; price: string }[];
   /** Largest price cut on the flyer, in whole percent. 0 when no product shows one. */
   discountPercent?: number;
   privacyPolicyUrl?: string | null;

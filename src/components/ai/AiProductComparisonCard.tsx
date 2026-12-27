@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { SvgXml } from 'react-native-svg';
+import { Icon } from '../ui/Icon';
 import { AiProductMatch, describeOffer, formatFlyerDates, formatMoney } from '../../data/aiAssistantData';
 import { CachedImage } from '../ui/CachedImage';
 import { resolveMediaUri } from '../../services/api';
-import { aiHome, colors, fontFamilies, radii, spacing } from '../../theme';
-import * as icons from './aiResultsSvgs';
+import { createThemedStyles, aiHome, fontFamilies, radii, spacing, useTheme, iconSizes } from '../../theme';
 
 const { results, touchTarget } = aiHome;
 /** Other stores listed before the "Compare" link expands the rest. */
@@ -36,6 +34,8 @@ export const AiProductComparisonCard: React.FC<AiProductComparisonCardProps> = (
   isAdded,
   onToggleAdd,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [showAll, setShowAll] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -56,7 +56,7 @@ export const AiProductComparisonCard: React.FC<AiProductComparisonCardProps> = (
       <View style={styles.productRow}>
         <View style={styles.thumb}>
           {imageFailed || !product.imageUrl ? (
-            <Feather name="image" size={results.type.heading} color={colors.aiTextMuted} />
+            <Icon name="image" size={results.type.heading} color={colors.aiTextMuted} />
           ) : (
             <CachedImage
               source={{ uri: resolveMediaUri(product.imageUrl) }}
@@ -99,9 +99,9 @@ export const AiProductComparisonCard: React.FC<AiProductComparisonCardProps> = (
               accessibilityState={{ selected: isAdded }}
             >
               {isAdded ? (
-                <Feather name="check" size={results.type.small} color={colors.surfaceWhite} />
+                <Icon name="check" size={results.type.small} color={colors.surfaceWhite} />
               ) : (
-                <SvgXml xml={icons.plus} {...icons.iconSize.plus} />
+                <Icon name="plus" size={iconSizes.small} color={colors.aiButton} />
               )}
               <Text style={[styles.addText, isAdded && styles.addTextActive]}>
                 {isAdded ? 'Added' : 'Add'}
@@ -149,7 +149,7 @@ export const AiProductComparisonCard: React.FC<AiProductComparisonCardProps> = (
           accessibilityRole="link"
           accessibilityLabel={`View ${best.merchantName} flyer`}
         >
-          <SvgXml xml={icons.newspaper} {...icons.iconSize.newspaper} />
+          <Icon name="newspaper" size={iconSizes.small} color={colors.aiButton} />
           <Text style={styles.footerText}>View source flyer</Text>
         </TouchableOpacity>
         {hasMore && (
@@ -170,7 +170,7 @@ export const AiProductComparisonCard: React.FC<AiProductComparisonCardProps> = (
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     gap: results.gap,
     paddingHorizontal: results.cardPadding,
@@ -270,4 +270,4 @@ const styles = StyleSheet.create({
     fontSize: results.type.small,
     color: colors.aiButton,
   },
-});
+}));

@@ -1,8 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { Icon } from '../ui/Icon';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, radii, shadows, spacing } from '../../theme';
+import { createThemedStyles, radii, shadows, spacing, useTheme, iconSizes } from '../../theme';
 import { CachedImage } from '../ui/CachedImage';
 
 interface ResultRowProps {
@@ -26,6 +26,8 @@ export const ResultRow: React.FC<ResultRowProps> = ({
   onPress,
   accessibilityLabel,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const fonts = useInterFonts();
   return (
     <TouchableOpacity
@@ -53,13 +55,13 @@ export const ResultRow: React.FC<ResultRowProps> = ({
       {price ? (
         <Text style={[styles.price, fonts.bold]}>{price}</Text>
       ) : (
-        <Feather name="chevron-right" size={18} color={colors.textMutedDark} />
+        <Icon name="chevron-right" size={iconSizes.control} color={colors.textMutedDark} />
       )}
     </TouchableOpacity>
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: {
     ...shadows.card,
     flexDirection: 'row',
@@ -101,4 +103,4 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.primaryDark,
   },
-});
+}));

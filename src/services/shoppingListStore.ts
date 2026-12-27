@@ -62,6 +62,9 @@ function uniqueNames(names: readonly string[]): string[] {
   return [...byKey.values()].slice(0, MAX_TYPED);
 }
 
+const sameItems = (a: ReadonlyMap<string, ListItem>, b: ReadonlyMap<string, ListItem>) =>
+  a.size === b.size && JSON.stringify([...a.values()]) === JSON.stringify([...b.values()]);
+
 function toMergeItem({ productId, quantity, completed, source, name, merchantId }: ListItem): MergeItem {
   const marks = { productId, quantity, completed };
   return source === 'custom' ? { ...marks, source, name, merchantId } : { ...marks, source };
@@ -84,6 +87,8 @@ export function createShoppingListStore(
   /** What the account is known to hold. */
   let confirmed = new Map<string, ListItem>();
   let typed: string[] = [];
+  /** Cleared since the owner changed: names still being read from the device are not wanted. */
+  let typedCleared = false;
   const syncing = new Set<string>();
   let state: ListState = { items: [], typed: [], status: 'loading', stale: false };
   const listeners = new Set<() => void>();
@@ -153,6 +158,12 @@ export function createShoppingListStore(
       }
     } catch (err) {
       if (epoch !== startedIn) return;
+      if ((err as { code?: unknown }).code === 'ITEM_NOT_FOUND') {
+        // Somebody else on a shared list, or another phone, has just removed it.
+        confirmed.delete(productId);
+        local.delete(productId);
+        return;
+      }
       const have = confirmed.get(productId);
       if (have) local.set(productId, have);
       else local.delete(productId);
@@ -182,7 +193,7 @@ export function createShoppingListStore(
       if (epoch !== startedIn) return;
       const added = [...local];
       local = new Map([...(saved?.items ?? []).map((i) => [i.productId, i] as const), ...added]);
-      typed = uniqueNames([...typed, ...(saved?.typed ?? [])]);
+      if (!typedCleared) typed = uniqueNames([...typed, ...(saved?.typed ?? [])]);
       loaded = true;
       save();
       emit({ status: 'ready' });
@@ -209,7 +220,7 @@ export function createShoppingListStore(
     if (!loaded) {
       const saved = await read(ACCOUNT_KEY);
       if (epoch !== startedIn) return;
-      if (saved?.userId === userId) typed = uniqueNames([...typed, ...(saved.typed ?? [])]);
+      if (saved?.userId === userId && !typedCleared) typed = uniqueNames([...typed, ...(saved.typed ?? [])]);
       if (saved?.userId === userId && saved.items.length > 0) {
         for (const item of saved.items) {
           confirmed.set(item.productId, item);
@@ -223,7 +234,7 @@ export function createShoppingListStore(
       const onDevice = await read(GUEST_KEY);
       if (epoch !== startedIn) return;
       const guest = onDevice?.items ?? [];
-      typed = uniqueNames([...typed, ...(onDevice?.typed ?? [])]);
+      if (!typedCleared) typed = uniqueNames([...typed, ...(onDevice?.typed ?? [])]);
       for (;;) {
         const before = changes;
         const { items } = guest.length > 0
@@ -243,6 +254,8 @@ export function createShoppingListStore(
           if (item) next.set(id, item);
           else next.delete(id);
         }
+        // A shared list is read every few seconds. Most answers bring nothing new.
+        if (loaded && state.status === 'ready' && !state.stale && sameItems(next, local)) return;
         local = next;
         loaded = true;
         save();
@@ -278,6 +291,7 @@ export function createShoppingListStore(
       local = new Map();
       confirmed = new Map();
       typed = [];
+      typedCleared = false;
       syncing.clear();
       // The next person on this phone must not find it.
       if (leaving || next === null) void enqueue(() => storage.removeItem(ACCOUNT_KEY));
@@ -326,6 +340,21 @@ export function createShoppingListStore(
         source: 'custom',
       });
       return true;
+    },
+
+    /** Forgets the names typed before. The list itself stays as it is. */
+    clearTyped(): Promise<unknown> {
+      typed = [];
+      typedCleared = true;
+      save();
+      emit();
+      // Also where the list has not been read yet, or could not be: offline, or not merged so far.
+      return enqueue(async () => {
+        for (const key of [GUEST_KEY, ACCOUNT_KEY]) {
+          const saved = JSON.parse((await storage.getItem(key)) ?? 'null') as Saved | null;
+          if (saved?.typed?.length) await storage.setItem(key, JSON.stringify({ ...saved, typed }));
+        }
+      });
     },
 
     remove(productId: string) {

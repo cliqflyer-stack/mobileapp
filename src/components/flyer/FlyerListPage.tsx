@@ -1,20 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
-import { Feather } from '@expo/vector-icons';
+import { ActivityIndicator, FlatList, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ThemedStatusBar } from '../ui/ThemedStatusBar';
+import { PageHeader } from '../ui/AppHeader';
 import { Button } from '../ui/Button';
 import { CalloutCard } from '../ui/CalloutCard';
 import { useTabBarClearance } from '../ui/FloatingTabBar';
 import { FlyerCard } from '../ui/FlyerCard';
+import { FlyerTile } from './FlyerTile';
 import { favoriteFromFlyer, useFavoriteStores } from '../../context/FavoriteStoresContext';
 import { StoreFlyer } from '../../data/flyerData';
-import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, spacing } from '../../theme';
+import { createThemedStyles, spacing, useTheme } from '../../theme';
 
 interface FlyerListPageProps {
   title: string;
-  subtitle: string;
+  /** A line under the title. A grid adds its store count. */
+  subtitle?: string;
+  /** Two small cards a row and a store count, for a page of many stores. Keep it constant. */
+  grid?: boolean;
+  /** For a page with the tab bar: the end of the list scrolls clear of it. */
+  clearsTabBar?: boolean;
   emptyTitle: string;
   /**
    * Gets the flyers, calling `onRefresh` again if newer ones arrive. Rejects when there is nothing
@@ -22,20 +27,32 @@ interface FlyerListPageProps {
    */
   load: (onRefresh: (flyers: StoreFlyer[]) => void) => Promise<StoreFlyer[]>;
   onBack: () => void;
-  onFlyerPress: (flyerId: string) => void;
+  /** The screen Back leads to. Plain "Back" when that varies. */
+  backLabel?: string;
+  /** Also gives every flyer of the list, in its order. */
+  onFlyerPress: (flyerId: string, listIds: string[]) => void;
 }
 
-/** A page of flyer cards under a title, with its loading, empty and error states. */
+/** Between the cards of a grid, both ways. */
+const GRID_GAP = spacing.lg;
+
+/** A page of flyer cards under a fixed title, with its loading, empty and error states. */
 export const FlyerListPage: React.FC<FlyerListPageProps> = ({
   title,
   subtitle,
+  grid = false,
+  clearsTabBar = false,
   emptyTitle,
   load,
   onBack,
+  backLabel,
   onFlyerPress,
 }) => {
-  const fonts = useInterFonts();
-  const bottomSpace = useTabBarClearance();
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const tabBarClearance = useTabBarClearance();
+  const bottomSpace = clearsTabBar ? tabBarClearance : insets.bottom + spacing['2xl'];
   const favoriteStores = useFavoriteStores();
   /** Null until the first answer from the API or the cache. */
   const [flyers, setFlyers] = useState<StoreFlyer[] | null>(null);
@@ -65,63 +82,73 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
     if (store) favoriteStores.toggle(store);
   };
 
+  const open = (flyerId: string) => onFlyerPress(flyerId, (flyers ?? []).map((flyer) => flyer.id));
+
+  const storeCount = new Set(flyers?.map((flyer) => flyer.merchantId ?? flyer.storeName)).size;
+
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <StatusBar style="dark" />
+      <ThemedStatusBar />
+      {/* Outside the list, so it stays put while the flyers scroll. */}
+      <View style={styles.header}>
+        <PageHeader
+          title={title}
+          subtitle={
+            grid && storeCount > 0
+              ? [subtitle, `${storeCount} ${storeCount === 1 ? 'store' : 'stores'}`].filter(Boolean).join(' · ')
+              : (subtitle ?? 'All stores')
+          }
+          onBack={onBack}
+          backLabel={backLabel}
+        />
+      </View>
       <FlatList
         data={flyers ?? []}
         keyExtractor={(flyer) => flyer.id}
-        renderItem={({ item: flyer }) => (
-          <FlyerCard
-            storeName={flyer.storeName}
-            storeInitial={flyer.storeLogoInitial}
-            storeLogoBg={flyer.storeLogoBg}
-            storeLogoColor={flyer.storeLogoColor}
-            badgeText={flyer.badgeText}
-            badgeVariant={flyer.badgeVariant === 'dark' ? 'dark' : 'lime'}
-            flyerSubtitle={flyer.flyerDate}
-            imageSource={flyer.flyerImage}
-            deals={flyer.deals}
-            isFavorite={favoriteStores.has(flyer.merchantId)}
-            onToggleFavorite={() => toggleFavorite(flyer)}
-            onPress={() => onFlyerPress(flyer.id)}
-          />
-        )}
-        initialNumToRender={4}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
-        ListHeaderComponent={
-          <>
-            <TouchableOpacity
-              onPress={onBack}
-              activeOpacity={0.7}
-              style={styles.backButton}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <Feather name="arrow-left" size={20} color={colors.primary} />
-              <Text style={[styles.backLabel, fonts.semiBold]}>Back</Text>
-            </TouchableOpacity>
-
-            <View style={styles.heading}>
-              <Text style={[styles.title, fonts.bold]} accessibilityRole="header">
-                {title}
-              </Text>
-              <Text style={[styles.subtitle, fonts.regular]}>{subtitle}</Text>
+        numColumns={grid ? 2 : 1}
+        renderItem={({ item: flyer }) =>
+          grid ? (
+            <View style={styles.cell}>
+              <FlyerTile
+                storeName={flyer.storeName}
+                storeInitial={flyer.storeLogoInitial}
+                storeLogoBg={flyer.storeLogoBg}
+                storeLogoColor={flyer.storeLogoColor}
+                flyerSubtitle={flyer.flyerDate}
+                imageSource={flyer.flyerImage}
+                onPress={() => open(flyer.id)}
+              />
             </View>
-          </>
+          ) : (
+            <FlyerCard
+              storeName={flyer.storeName}
+              storeInitial={flyer.storeLogoInitial}
+              storeLogoBg={flyer.storeLogoBg}
+              storeLogoColor={flyer.storeLogoColor}
+              badgeText={flyer.badgeText}
+              badgeVariant={flyer.badgeVariant === 'dark' ? 'dark' : 'lime'}
+              flyerSubtitle={flyer.flyerDate}
+              imageSource={flyer.flyerImage}
+              isFavorite={favoriteStores.has(flyer.merchantId)}
+              onToggleFavorite={() => toggleFavorite(flyer)}
+              onPress={() => open(flyer.id)}
+            />
+          )
         }
+        initialNumToRender={grid ? 3 : 4}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.content, grid && flyers?.length ? styles.gridContent : null, { paddingBottom: bottomSpace }]}
         ListEmptyComponent={
           flyers !== null ? (
             <CalloutCard
-              iconName="newspaper-outline"
+              iconName="newspaper"
               title={emptyTitle}
               subtitle="New flyers show up here as they are published."
             />
           ) : failed ? (
             <>
               <CalloutCard
-                iconName="cloud-offline-outline"
+                iconName="wifi-off"
                 title="Couldn't load flyers"
                 subtitle="Check your connection and try again."
               />
@@ -136,36 +163,26 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
   },
-  content: {
+  header: {
     paddingHorizontal: spacing['2xl'],
   },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: spacing.sm,
-    minHeight: 44,
+  content: {
+    paddingHorizontal: spacing['2xl'],
+    paddingTop: spacing.sm,
   },
-  backLabel: {
-    fontSize: 14,
-    color: colors.primary,
+  // The cells bring half of the space between columns with them.
+  gridContent: {
+    paddingHorizontal: spacing['2xl'] - GRID_GAP / 2,
   },
-  heading: {
-    gap: spacing.xs,
-    marginTop: spacing.sm,
-    marginBottom: spacing.lg,
+  cell: {
+    // Half a row even when alone in it.
+    width: '50%',
+    paddingHorizontal: GRID_GAP / 2,
+    paddingBottom: GRID_GAP,
   },
-  title: {
-    fontSize: 22,
-    color: colors.primaryDark,
-  },
-  subtitle: {
-    fontSize: 12,
-    color: colors.textMutedDark,
-  },
-});
+}));

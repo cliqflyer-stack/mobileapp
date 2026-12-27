@@ -18,6 +18,8 @@ export interface SessionUser {
   phone: string | null;
   avatarUrl: string | null;
   preferredCityId: string | null;
+  /** False for an account that only signs in with Google. Missing in profiles stored by older versions. */
+  hasPassword?: boolean;
 }
 
 export interface StoredSession {

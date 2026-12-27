@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, lists, radii, spacing } from '../../theme';
+import { createThemedStyles, lists, radii, spacing } from '../../theme';
 
 export type ListTab = 'shopping' | 'watch';
 
@@ -17,6 +17,7 @@ interface ListTabsProps {
 
 /** The two pills at the top. The dark one is the list on screen. */
 export const ListTabs: React.FC<ListTabsProps> = ({ active, onChange }) => {
+  const styles = useStyles();
   const fonts = useInterFonts();
   return (
     <View style={styles.row} accessibilityRole="tablist">
@@ -45,7 +46,7 @@ export const ListTabs: React.FC<ListTabsProps> = ({ active, onChange }) => {
 /** Grows the pills to a 44pt touch target. */
 const SLOP = { top: (lists.touch - lists.chipHeight) / 2, bottom: (lists.touch - lists.chipHeight) / 2 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -62,9 +63,9 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: lists.type.small,
-    color: colors.primaryDark,
+    color: colors.textOnLime,
   },
   labelSelected: {
     color: colors.textInverse,
   },
-});
+}));

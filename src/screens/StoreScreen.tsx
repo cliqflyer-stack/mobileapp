@@ -7,7 +7,7 @@ import { StoreRef } from '../services/searchApi';
 interface StoreScreenProps {
   store: StoreRef;
   onBack: () => void;
-  onFlyerPress: (flyerId: string) => void;
+  onFlyerPress: (flyerId: string, listIds: string[]) => void;
 }
 
 /** A franchise or one of its stores, with its current flyers. */
@@ -20,6 +20,7 @@ export const StoreScreen: React.FC<StoreScreenProps> = ({ store, onBack, onFlyer
 
   return (
     <FlyerListPage
+      clearsTabBar
       title={store.title}
       subtitle={store.subtitle}
       emptyTitle="No current flyers"

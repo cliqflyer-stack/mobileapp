@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { useInterFonts } from '../../hooks/useInterFonts';
-import { colors, search, spacing } from '../../theme';
+import { createThemedStyles, search, spacing } from '../../theme';
 
 interface SectionHeaderProps {
   title: string;
@@ -11,6 +11,7 @@ interface SectionHeaderProps {
 }
 
 export const SectionHeader: React.FC<SectionHeaderProps> = ({ title, action, onAction, actionLabel }) => {
+  const styles = useStyles();
   const fonts = useInterFonts();
   return (
     <View style={styles.row}>
@@ -32,7 +33,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({ title, action, onA
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -56,4 +57,4 @@ const styles = StyleSheet.create({
     fontSize: search.type.small,
     color: colors.primary,
   },
-});
+}));

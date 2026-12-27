@@ -3,7 +3,7 @@ import { AppState, Platform } from 'react-native';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { ENV } from '../config/env';
-import { authApi } from '../services/authApi';
+import { AccountProof, authApi } from '../services/authApi';
 import { clearRecentSearches } from '../services/recentSearches';
 import { ApiError, AuthPayload, ensureFreshSession, refreshSession, setSessionLostListener } from '../services/http';
 import {
@@ -34,6 +34,10 @@ interface AuthContextValue {
   /** Resolves null when the person closes the Google sheet without choosing an account. */
   signInWithGoogle: () => Promise<SessionUser | null>;
   signOut: () => Promise<void>;
+  /** Asks for a fresh Google sign-in without changing the session. Null when it is closed. */
+  confirmWithGoogle: () => Promise<AccountProof | null>;
+  /** Permanent. Throws an ApiError, and changes nothing here, when the server refuses. */
+  deleteAccount: (proof: AccountProof) => Promise<void>;
   updateUser: (user: SessionUser) => void;
 }
 
@@ -128,7 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [accept],
   );
 
-  const signInWithGoogle = useCallback(async () => {
+  const askGoogle = useCallback(async (): Promise<string | null> => {
     if (!googleAvailable) {
       throw new ApiError('Google sign-in is not available yet.', 0, 'GOOGLE_NOT_CONFIGURED');
     }
@@ -136,22 +140,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (result.type !== 'success') return null;
     const idToken = result.params?.id_token;
     if (!idToken) throw new ApiError('Google sign-in failed. Please try again.', 0, 'GOOGLE_FAILED');
-    return accept(await authApi.google(idToken));
-  }, [accept, googleAvailable, promptGoogle]);
+    return idToken;
+  }, [googleAvailable, promptGoogle]);
 
-  const signOut = useCallback(async () => {
-    const stored = await loadStoredSession();
-    // Queue the revoke first so it survives a crash or no connection, then sign the device out.
-    if (stored) await queueRevoke(stored.refreshToken);
+  const signInWithGoogle = useCallback(async () => {
+    const idToken = await askGoogle();
+    return idToken === null ? null : accept(await authApi.google(idToken));
+  }, [accept, askGoogle]);
+
+  const confirmWithGoogle = useCallback(async () => {
+    const googleIdToken = await askGoogle();
+    return googleIdToken === null ? null : { googleIdToken };
+  }, [askGoogle]);
+
+  /** Lists, watches and searches of the account leave the device with it (see their stores). */
+  const forgetAccount = useCallback(async () => {
     await clearStoredSession();
     // The next person on this phone must not see what this one searched for.
     await clearRecentSearches();
     setUser(null);
     setSessionExpired(false);
     setStatus('signedOut');
+  }, []);
+
+  const signOut = useCallback(async () => {
+    const stored = await loadStoredSession();
+    // Queue the revoke first so it survives a crash or no connection, then sign the device out.
+    if (stored) await queueRevoke(stored.refreshToken);
+    await forgetAccount();
     // Revoke on the server too, best effort: the device is already signed out and the queue retries.
     flushPendingRevokes((token) => authApi.logout(token)).catch(() => undefined);
-  }, []);
+  }, [forgetAccount]);
+
+  const deleteAccount = useCallback(
+    async (proof: AccountProof) => {
+      await authApi.deleteAccount(proof);
+      await forgetAccount();
+    },
+    [forgetAccount],
+  );
 
   const updateUser = useCallback((next: SessionUser) => {
     setUser(next);
@@ -161,8 +188,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, sessionExpired, googleAvailable, signInWithEmail, registerWithEmail, signInWithGoogle, signOut, updateUser }),
-    [status, user, sessionExpired, googleAvailable, signInWithEmail, registerWithEmail, signInWithGoogle, signOut, updateUser],
+    () => ({
+      status,
+      user,
+      sessionExpired,
+      googleAvailable,
+      signInWithEmail,
+      registerWithEmail,
+      signInWithGoogle,
+      signOut,
+      confirmWithGoogle,
+      deleteAccount,
+      updateUser,
+    }),
+    [
+      status,
+      user,
+      sessionExpired,
+      googleAvailable,
+      signInWithEmail,
+      registerWithEmail,
+      signInWithGoogle,
+      signOut,
+      confirmWithGoogle,
+      deleteAccount,
+      updateUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

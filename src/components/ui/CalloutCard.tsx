@@ -1,11 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
-import { colors } from '../../theme';
+import { View, Text, ViewStyle } from 'react-native';
+import { createThemedStyles, iconSizes, useTheme } from '../../theme';
 import { IconBadge } from './Badge';
+import type { IconName } from './Icon';
 
 interface CalloutCardProps {
-  iconName: string;
-  iconType?: 'feather' | 'ionicons' | 'materialCommunity';
+  iconName: IconName;
   title: string;
   subtitle: string;
   style?: ViewStyle;
@@ -13,20 +13,20 @@ interface CalloutCardProps {
 
 export const CalloutCard: React.FC<CalloutCardProps> = ({
   iconName,
-  iconType = 'ionicons',
   title,
   subtitle,
   style,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <View style={[styles.container, style]}>
       <IconBadge
         iconName={iconName}
-        iconType={iconType}
-        size={50}
-        iconSize={22}
+        size={44}
+        iconSize={iconSizes.standard}
         backgroundColor={colors.accentLime}
-        iconColor={colors.primaryDark}
+        iconColor={colors.textOnLime}
         shape="circle"
         style={styles.icon}
       />
@@ -38,34 +38,7 @@ export const CalloutCard: React.FC<CalloutCardProps> = ({
   );
 };
 
-interface HintBannerProps {
-  iconName: string;
-  text: string;
-  style?: ViewStyle;
-}
-
-export const HintBanner: React.FC<HintBannerProps> = ({
-  iconName,
-  text,
-  style,
-}) => {
-  return (
-    <View style={[styles.hintContainer, style]}>
-      <IconBadge
-        iconName={iconName}
-        iconType="ionicons"
-        size={24}
-        iconSize={13}
-        backgroundColor="transparent"
-        iconColor={colors.textSecondary}
-        shape="circle"
-      />
-      <Text style={styles.hintText}>{text}</Text>
-    </View>
-  );
-};
-
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -90,20 +63,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 13,
     fontWeight: '400',
-    color: '#6B7C74',
+    color: colors.textSoft,
     lineHeight: 18,
   },
-  hintContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 8,
-    paddingHorizontal: 2,
-  },
-  hintText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    flex: 1,
-    marginLeft: 6,
-    lineHeight: 16,
-  },
-});
+}));

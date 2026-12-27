@@ -2,10 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
  * What the shopper searched for, newest first. It stays on this device, is never sent anywhere,
- * and is forgotten on "Clear" and on sign-out.
+ * and is forgotten when it is cleared and on sign-out.
  */
 const KEY = 'swippe:pref:recent-searches';
-const MAX_RECENT = 8;
+const MAX_RECENT = 10;
 
 let recent: readonly string[] = [];
 let loading: Promise<void> | null = null;
@@ -42,6 +42,12 @@ export async function addRecentSearch(query: string): Promise<void> {
   await loadRecentSearches();
   const same = query.toLowerCase();
   set([query, ...recent.filter((s) => s.toLowerCase() !== same)].slice(0, MAX_RECENT));
+  await save();
+}
+
+export async function removeRecentSearch(query: string): Promise<void> {
+  await loadRecentSearches();
+  set(recent.filter((s) => s !== query));
   await save();
 }
 

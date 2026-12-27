@@ -1,24 +1,14 @@
 import React, { useState } from 'react';
-import { LayoutChangeEvent, Platform, ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { LayoutChangeEvent, ScrollView, ScrollViewProps, Text, View } from 'react-native';
 import { FlyerCard } from '../ui/FlyerCard';
 import { StoreFlyer } from '../../data/flyerData';
-import { colors, radii, shadows } from '../../theme';
+import { createThemedStyles, radii, shadows } from '../../theme';
 import { useInterFonts } from '../../hooks/useInterFonts';
 
 /** Figma 447:6: cards as wide as the page column, 264 tall, 12 apart. */
 const GAP = 12;
 const IMAGE_HEIGHT = 200;
 const CARD_HEIGHT = 264;
-
-// react-native-web has no snapToInterval, so the browser does the snapping there.
-const webTrack = (gutter: number) =>
-  Platform.OS === 'web'
-    ? ({ scrollSnapType: 'x mandatory', scrollPaddingLeft: gutter } as unknown as ViewStyle)
-    : null;
-const webSlide =
-  Platform.OS === 'web'
-    ? ({ scrollSnapAlign: 'start', scrollSnapStop: 'always' } as unknown as ViewStyle)
-    : null;
 
 interface FlyerCarouselProps {
   flyers: StoreFlyer[];
@@ -27,6 +17,8 @@ interface FlyerCarouselProps {
   favorites: ReadonlySet<string>;
   onToggleFavorite: (flyerId: string) => void;
   onFlyerPress: (flyerId: string) => void;
+  /** The sideways scroller, for a place where the plain one gets in the way of a gesture. */
+  ScrollComponent?: React.ComponentType<ScrollViewProps>;
 }
 
 export const FlyerCarousel: React.FC<FlyerCarouselProps> = ({
@@ -35,7 +27,9 @@ export const FlyerCarousel: React.FC<FlyerCarouselProps> = ({
   favorites,
   onToggleFavorite,
   onFlyerPress,
+  ScrollComponent = ScrollView,
 }) => {
+  const styles = useStyles();
   const [width, setWidth] = useState(0);
   const fonts = useInterFonts();
   const cardWidth = Math.max(0, width - gutter * 2);
@@ -48,17 +42,14 @@ export const FlyerCarousel: React.FC<FlyerCarouselProps> = ({
         // Flyers still loading: hold the space so the page does not jump.
         <View style={[styles.placeholder, { marginHorizontal: gutter }]} />
       ) : (
-        <ScrollView
+        <ScrollComponent
           horizontal
           showsHorizontalScrollIndicator={false}
-          snapToInterval={cardWidth + GAP}
-          decelerationRate="fast"
-          disableIntervalMomentum
-          style={[styles.track, webTrack(gutter)]}
+          style={styles.track}
           contentContainerStyle={[styles.trackContent, { paddingHorizontal: gutter }]}
         >
           {flyers.map((flyer) => (
-            <View key={flyer.id} style={[{ width: cardWidth }, webSlide]}>
+            <View key={flyer.id} style={{ width: cardWidth }}>
               <FlyerCard
                 storeName={flyer.storeName}
                 storeInitial={flyer.storeLogoInitial}
@@ -76,7 +67,7 @@ export const FlyerCarousel: React.FC<FlyerCarouselProps> = ({
               />
             </View>
           ))}
-        </ScrollView>
+        </ScrollComponent>
       )}
 
       {flyers.length > 1 && (
@@ -93,7 +84,7 @@ export const FlyerCarousel: React.FC<FlyerCarouselProps> = ({
 const SHADOW_TOP = 8;
 const SHADOW_BOTTOM = 20;
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   track: {
     marginTop: -SHADOW_TOP,
     marginBottom: GAP - SHADOW_BOTTOM,
@@ -127,4 +118,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.carouselHint,
   },
-});
+}));

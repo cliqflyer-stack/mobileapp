@@ -9,7 +9,13 @@ export const lists = {
   stepper: { width: 92, height: 32 },
   /** The add item field, the store list under it and that list's rows. */
   addBar: { height: 64, inputHeight: 28, panelHeight: 300, minPanelHeight: 200, optionHeight: 56 },
+  /** The sheets for sharing a list. */
+  shareArt: { width: 216, height: 126 },
+  personHeight: 56,
+  avatar: 36,
   watchThumb: { width: 76, height: 76 },
+  /** A deal in the row under a watched word. */
+  wordCard: { width: 136, imageHeight: 84, maxScale: 2 },
   type: {
     tiny: 11,
     small: 12,

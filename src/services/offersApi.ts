@@ -28,6 +28,9 @@ export async function searchOffers(search: DealSearch, signal?: AbortSignal): Pr
     sort: filters.sort,
     ...(filters.onSale ? { onSale: true } : {}),
     ...(filters.merchantIds.length > 0 ? { merchantIds: filters.merchantIds } : {}),
+    ...(filters.wholeWords ? { wholeWords: true } : {}),
+    ...(filters.range ?? {}),
+    ...(filters.firstMerchantIds?.length ? { firstMerchantIds: filters.firstMerchantIds } : {}),
     offset,
     limit,
   };

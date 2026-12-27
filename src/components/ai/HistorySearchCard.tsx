@@ -1,9 +1,9 @@
 import React, { memo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '../ui/Icon';
 import type { ListProduct } from '../../data/listData';
 import { formatSearchedAt, HistorySearch } from '../../data/searchHistoryData';
-import { aiHome, colors, fontFamilies, radii, spacing } from '../../theme';
+import { createThemedStyles, aiHome, fontFamilies, radii, spacing, useTheme } from '../../theme';
 import { HistoryProductRow } from './HistoryProductRow';
 
 const { results, touchTarget } = aiHome;
@@ -27,6 +27,8 @@ const HistorySearchCardView: React.FC<HistorySearchCardProps> = ({
   onSearchAgain,
   onRemove,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [showAll, setShowAll] = useState(false);
   const { id, query, products } = search;
   const shown = showAll ? products : products.slice(0, VISIBLE_PRODUCTS);
@@ -47,7 +49,7 @@ const HistorySearchCardView: React.FC<HistorySearchCardProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`Remove ${query} from history`}
         >
-          <Feather name="trash-2" size={results.type.heading} color={colors.aiTextMuted} />
+          <Icon name="trash-2" size={results.type.heading} color={colors.aiTextMuted} />
         </TouchableOpacity>
       </View>
 
@@ -75,7 +77,7 @@ const HistorySearchCardView: React.FC<HistorySearchCardProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`Search again: ${query}`}
         >
-          <Feather name="rotate-cw" size={results.type.body} color={colors.aiButton} />
+          <Icon name="rotate-cw" size={results.type.body} color={colors.aiButton} />
           <Text style={styles.linkText}>Search again</Text>
         </TouchableOpacity>
         {products.length > VISIBLE_PRODUCTS && (
@@ -97,7 +99,7 @@ const HistorySearchCardView: React.FC<HistorySearchCardProps> = ({
 /** One earlier search with the products it found. */
 export const HistorySearchCard = memo(HistorySearchCardView);
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     gap: spacing.lg,
     paddingHorizontal: results.cardPadding,
@@ -136,4 +138,4 @@ const styles = StyleSheet.create({
   },
   link: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   linkText: { fontFamily: fontFamilies.interSemiBold, fontSize: results.type.small, color: colors.aiButton },
-});
+}));
