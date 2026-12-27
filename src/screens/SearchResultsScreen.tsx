@@ -14,11 +14,11 @@ import {
   DealFilters,
   DealOffer,
   DealPage,
-  NO_FILTERS,
   offerAsListItem,
   offerKey,
-  SORT_LABELS,
+  sortLabel,
 } from '../data/dealData';
+import { rangeLabel } from '../data/watchWords';
 import { useDealSearch } from '../hooks/useDealSearch';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { useNearestStore } from '../hooks/useNearestStore';
@@ -34,6 +34,8 @@ export interface ResultsSession {
 interface SearchResultsScreenProps {
   query: string;
   cityId?: string;
+  /** What to start with; a watched word brings its own settings. */
+  startFilters: DealFilters;
   /** Read once when the screen comes back. */
   loadSession: () => ResultsSession | null;
   saveSession: (session: ResultsSession) => void;
@@ -48,6 +50,7 @@ interface SearchResultsScreenProps {
 export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   query,
   cityId,
+  startFilters,
   loadSession,
   saveSession,
   onBack,
@@ -62,7 +65,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   const list = useShoppingList();
   const nearestStore = useNearestStore(cityId);
   const [resumed] = useState(loadSession);
-  const [filters, setFilters] = useState<DealFilters>(resumed?.filters ?? NO_FILTERS);
+  const [filters, setFilters] = useState<DealFilters>(resumed?.filters ?? startFilters);
   const [sheet, setSheet] = useState<'filter' | 'sort' | null>(null);
   const { page, loading, error, retry, loadMore, loadingMore, moreFailed } = useDealSearch(
     query,
@@ -123,6 +126,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
   };
 
   const filterCount = filters.merchantIds.length + (filters.onSale ? 1 : 0);
+  const range = filters.range ? rangeLabel(filters.range) : null;
   const offers = error ? [] : (page?.offers ?? []);
 
   return (
@@ -201,12 +205,25 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                 style={styles.pill}
                 hitSlop={PILL_SLOP}
                 accessibilityRole="button"
-                accessibilityLabel={`Sort by, currently ${SORT_LABELS[filters.sort]}`}
+                accessibilityLabel={`Sort by, currently ${sortLabel(filters)}`}
               >
                 <Icon name="arrow-down-up" size={iconSizes.small} color={colors.primaryDark} />
-                <Text style={[styles.pillText, fonts.semiBold]}>{SORT_LABELS[filters.sort]}</Text>
+                <Text style={[styles.pillText, fonts.semiBold]}>{sortLabel(filters)}</Text>
                 <Icon name="chevron-down" size={iconSizes.small} color={colors.primaryDark} />
               </TouchableOpacity>
+              {range ? (
+                <TouchableOpacity
+                  onPress={() => changeFilters({ ...filters, range: undefined })}
+                  activeOpacity={0.7}
+                  style={[styles.pill, styles.pillOn]}
+                  hitSlop={PILL_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${range}. Show all prices`}
+                >
+                  <Text style={[styles.pillText, fonts.semiBold, styles.pillTextOn]}>{range}</Text>
+                  <Icon name="x" size={iconSizes.small} color={colors.textOnLime} />
+                </TouchableOpacity>
+              ) : null}
               {loading && page ? (
                 <ActivityIndicator color={colors.primary} accessibilityLabel="Updating deals" />
               ) : null}
@@ -229,7 +246,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
                 <View key={n} style={styles.skeleton} />
               ))}
             </View>
-          ) : filterCount > 0 ? (
+          ) : filterCount > 0 || range ? (
             <View>
               <CalloutCard
                 iconName="settings-2"
@@ -239,7 +256,7 @@ export const SearchResultsScreen: React.FC<SearchResultsScreenProps> = ({
               <Button
                 label="Clear filters"
                 variant="secondary"
-                onPress={() => changeFilters({ ...NO_FILTERS, sort: filters.sort })}
+                onPress={() => changeFilters({ ...filters, onSale: false, merchantIds: [], range: undefined })}
               />
             </View>
           ) : (

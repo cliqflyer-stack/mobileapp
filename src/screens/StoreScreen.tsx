@@ -7,7 +7,7 @@ import { StoreRef } from '../services/searchApi';
 interface StoreScreenProps {
   store: StoreRef;
   onBack: () => void;
-  onFlyerPress: (flyerId: string) => void;
+  onFlyerPress: (flyerId: string, listIds: string[]) => void;
 }
 
 /** A franchise or one of its stores, with its current flyers. */

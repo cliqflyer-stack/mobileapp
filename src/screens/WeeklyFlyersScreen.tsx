@@ -7,7 +7,7 @@ interface WeeklyFlyersScreenProps {
   /** Only this category's stores. Null shows every store. */
   category: Category | null;
   onBack: () => void;
-  onFlyerPress: (flyerId: string) => void;
+  onFlyerPress: (flyerId: string, listIds: string[]) => void;
 }
 
 /** Every current flyer, opened from "See all" on the home page. */

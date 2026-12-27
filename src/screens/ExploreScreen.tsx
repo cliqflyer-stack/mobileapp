@@ -33,6 +33,8 @@ import { FlyerCarousel } from '../components/home/FlyerCarousel';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { favoriteFromFlyer, useFavoriteStores } from '../context/FavoriteStoresContext';
+import { useShoppingList } from '../context/ShoppingListContext';
+import { cleanName, MY_LIST } from '../data/listData';
 import {
   ALL_STORES_CATEGORY_ID,
   getFlyers,
@@ -43,18 +45,18 @@ import {
 } from '../services/api';
 import { StoreFlyer } from '../data/flyerData';
 import { Icon } from '../components/ui/Icon';
+import { useTourTarget } from '../components/tour/TourTargets';
 
 interface ExploreScreenProps {
   onLocationPress?: () => void;
   /** The chosen city, e.g. "Markham, ON". */
   cityName?: string;
-  onNotificationsPress?: () => void;
   /** Opens the search page. */
   onSearchPress: () => void;
   onMapPress?: () => void;
   /** Opens a flyer, zoomed in on a product when one is given. */
-  onFlyerPress?: (flyerId: string, productId?: string) => void;
-  onDealPress?: (dealTitle: string) => void;
+  /** `listIds` are the flyers shown on the page, in order. */
+  onFlyerPress?: (flyerId: string, productId?: string, listIds?: string[]) => void;
   /** Opens every flyer of the chosen category, null for every store. */
   onSeeAllFlyers: (category: Category | null) => void;
 }
@@ -66,6 +68,8 @@ const CAROUSEL_LIMIT = 5;
 /** Height range of a tall flyer card's picture. */
 const TALL_IMAGE = { min: 200, max: 418 };
 const HEADER_BUTTON_WIDTH = 38;
+/** From the edge of the header's search button to the icon in it. */
+const HEADER_ICON_INSET = (HEADER_BUTTON_WIDTH - iconSizes.standard) / 2;
 /** How far the page scrolls before the search row is out of sight: its top margin and height. */
 const SEARCH_ROW_END = spacing.sm + 48;
 /** How long the header's search button takes to appear or leave. */
@@ -74,11 +78,9 @@ const REVEAL_MS = 180;
 export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   onLocationPress,
   cityName,
-  onNotificationsPress,
   onSearchPress,
   onMapPress,
   onFlyerPress,
-  onDealPress,
   onSeeAllFlyers,
 }) => {
   const styles = useStyles();
@@ -97,9 +99,14 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   /** Null until the deals feed has answered. */
   const [dynamicDeals, setDynamicDeals] = useState<DynamicDeal[] | null>(null);
   const favoriteStores = useFavoriteStores();
+  const list = useShoppingList();
   const [columnWidth, setColumnWidth] = useState(0);
   const fonts = useInterFonts();
   const reduceMotion = useReduceMotion();
+  // What the first-time tour points at on this page.
+  const locationTarget = useTourTarget('location');
+  const searchTarget = useTourTarget('search');
+  const flyersTarget = useTourTarget('flyers');
 
   // Scrolling fades the search row out. Once it is gone, the header offers search instead.
   const scrollY = useSharedValue(0);
@@ -124,6 +131,9 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   });
   const searchButtonStyle = useAnimatedStyle(() => ({
     width: HEADER_BUTTON_WIDTH * reveal.value,
+    // Space after the city, and the icon (not its touch area) on the page margin. Neither while hidden.
+    marginLeft: spacing.sm * reveal.value,
+    marginRight: -HEADER_ICON_INSET * reveal.value,
     opacity: reveal.value,
     transform: [{ scale: 0.6 + 0.4 * reveal.value }],
   }));
@@ -212,7 +222,29 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     if (store) favoriteStores.toggle(store);
   };
 
-  const openFlyer = (flyerId: string, productId?: string) => onFlyerPress?.(flyerId, productId);
+  /** The list item a deal stands for: its product, or what was typed in for it when it has none. */
+  const listedAs = ({ product, title, merchantId }: DynamicDeal) => {
+    if (product) return list.has(product.productId) ? product.productId : undefined;
+    const name = cleanName(title);
+    return list.items.find((i) => i.source === 'custom' && i.name === name && i.merchantId === merchantId)?.productId;
+  };
+  const toggleDeal = (deal: DynamicDeal) => {
+    const listed = listedAs(deal);
+    if (listed) list.remove(listed);
+    else if (deal.product) list.add(deal.product);
+    else {
+      const { merchantId, storeName } = deal;
+      list.addCustom(deal.title, merchantId ? { merchantId, merchantName: storeName } : MY_LIST);
+    }
+  };
+
+  const openFlyer = (flyerId: string, productId?: string) => 
+    onFlyerPress?.(flyerId, productId, dynamicFlyers.map((flyer) => flyer.id));
+  /** Opens a deal's flyer on its product, or the store's flyer when it names none. Undefined without either. */
+  const dealOpener = ({ flyerId, merchantId, product }: DynamicDeal) => {
+    const target = flyerId ?? (merchantId && loadedFlyers?.find((f) => f.merchantId === merchantId)?.id);
+    return target ? () => openFlyer(target, product?.productId) : undefined;
+  };
   const openMap = onMapPress || (() => showToast('Map', 'Opening neighbourhood map'));
 
   return (
@@ -246,6 +278,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
               <View style={styles.headerActions}>
                 <TouchableOpacity
+                  {...locationTarget}
                   onPress={onLocationPress || (() => showToast('Location', `${cityName ?? 'No city'} selected`))}
                   activeOpacity={0.7}
                   style={styles.locationPill}
@@ -278,16 +311,6 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                     <Icon name="search" />
                   </TouchableOpacity>
                 </Animated.View>
-
-                <TouchableOpacity
-                  onPress={onNotificationsPress || (() => showToast('Notifications', 'No new notifications'))}
-                  activeOpacity={0.7}
-                  style={styles.headerButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Price drops"
-                >
-                  <Icon name="bell" />
-                </TouchableOpacity>
               </View>
             </View>
             <Animated.View style={[styles.headerLine, headerLineStyle]} />
@@ -296,7 +319,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
       >
         <View onLayout={(e) => setColumnWidth(e.nativeEvent.layout.width)}>
           {/* Search + Map */}
-          <Animated.View style={[styles.discoveryRow, searchRowStyle]}>
+          <Animated.View {...searchTarget} style={[styles.discoveryRow, searchRowStyle]}>
             <TouchableOpacity
               onPress={onSearchPress}
               activeOpacity={0.8}
@@ -334,8 +357,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               accessibilityState={{ selected: favoritesOnly }}
               accessibilityLabel="Show only favourite stores"
             >
-              <View style={[styles.favoritesIcon, favoritesOnly && styles.favoritesIconActive]}>
-                <Icon name="heart" filled color={favoritesOnly ? colors.surfaceWhite : colors.favourite} />
+              <View style={styles.favoritesIcon}>
+                <Icon name="heart" filled color={favoritesOnly ? colors.favourite : colors.textMuted} />
               </View>
             </TouchableOpacity>
             <View style={styles.categoriesDivider} />
@@ -406,70 +429,72 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           )}
 
           {/* This week's flyers: the first stores, swiped sideways */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
-              This week&apos;s flyers
-            </Text>
-            {/* The page behind it has no favourites filter; the cards below already show them all. */}
-            {dynamicFlyers.length > 0 && !favoritesOnly && (
-              <TouchableOpacity
-                onPress={() =>
-                  onSeeAllFlyers(
-                    activeCategory && activeCategory.id !== ALL_STORES_CATEGORY_ID ? activeCategory : null,
-                  )
+          <View {...flyersTarget} collapsable={false} style={styles.section}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
+                This week&apos;s flyers
+              </Text>
+              {/* The page behind it has no favourites filter; the cards below already show them all. */}
+              {dynamicFlyers.length > 0 && !favoritesOnly && (
+                <TouchableOpacity
+                  onPress={() =>
+                    onSeeAllFlyers(
+                      activeCategory && activeCategory.id !== ALL_STORES_CATEGORY_ID ? activeCategory : null,
+                    )
+                  }
+                  activeOpacity={0.7}
+                  hitSlop={LINK_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel="See all of this week's flyers"
+                >
+                  <Text style={[styles.sectionLink, fonts.semiBold]}>See all</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {couldNotLoad ? (
+              <>
+                <CalloutCard
+                  iconName="wifi-off"
+                  title="Couldn't load flyers"
+                  subtitle="Check your connection and try again."
+                />
+                <Button label="Try again" variant="secondary" onPress={retry} />
+              </>
+            ) : hasNoFlyers ? (
+              <CalloutCard
+                iconName="newspaper"
+                title="No flyers this week"
+                subtitle="New flyers show up here as stores publish them."
+              />
+            ) : noneShown && favoritesOnly ? (
+              <CalloutCard
+                iconName="heart"
+                title={favoriteStores.stores.length === 0 ? 'No favourite stores yet' : 'Nothing from your favourites this week'}
+                subtitle={
+                  favoriteStores.stores.length === 0
+                    ? 'Tap the heart on a flyer and its store shows up here.'
+                    : 'Their new flyers show up here as they are published.'
                 }
-                activeOpacity={0.7}
-                hitSlop={LINK_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel="See all of this week's flyers"
-              >
-                <Text style={[styles.sectionLink, fonts.semiBold]}>See all</Text>
-              </TouchableOpacity>
+              />
+            ) : noneShown ? (
+              <CalloutCard
+                iconName="newspaper"
+                title={`Nothing in ${activeCategory?.name} this week`}
+                subtitle="Pick another category to see more flyers."
+              />
+            ) : (
+              <FlyerCarousel
+                // A new filter starts at its first store.
+                key={favoritesOnly ? 'favorites' : (activeCategory?.id ?? ALL_STORES_CATEGORY_ID)}
+                flyers={dynamicFlyers.slice(0, CAROUSEL_LIMIT)}
+                gutter={GUTTER}
+                favorites={favorites}
+                onToggleFavorite={toggleFavorite}
+                onFlyerPress={openFlyer}
+              />
             )}
           </View>
-
-          {couldNotLoad ? (
-            <>
-              <CalloutCard
-                iconName="wifi-off"
-                title="Couldn't load flyers"
-                subtitle="Check your connection and try again."
-              />
-              <Button label="Try again" variant="secondary" onPress={retry} />
-            </>
-          ) : hasNoFlyers ? (
-            <CalloutCard
-              iconName="newspaper"
-              title="No flyers this week"
-              subtitle="New flyers show up here as stores publish them."
-            />
-          ) : noneShown && favoritesOnly ? (
-            <CalloutCard
-              iconName="heart"
-              title={favoriteStores.stores.length === 0 ? 'No favourite stores yet' : 'Nothing from your favourites this week'}
-              subtitle={
-                favoriteStores.stores.length === 0
-                  ? 'Tap the heart on a flyer and its store shows up here.'
-                  : 'Their new flyers show up here as they are published.'
-              }
-            />
-          ) : noneShown ? (
-            <CalloutCard
-              iconName="newspaper"
-              title={`Nothing in ${activeCategory?.name} this week`}
-              subtitle="Pick another category to see more flyers."
-            />
-          ) : (
-            <FlyerCarousel
-              // A new filter starts at its first store.
-              key={favoritesOnly ? 'favorites' : (activeCategory?.id ?? ALL_STORES_CATEGORY_ID)}
-              flyers={dynamicFlyers.slice(0, CAROUSEL_LIMIT)}
-              gutter={GUTTER}
-              favorites={favorites}
-              onToggleFavorite={toggleFavorite}
-              onFlyerPress={openFlyer}
-            />
-          )}
 
           {/* Every store after the first, as a tall card with its deals */}
           <View style={styles.tallCards}>
@@ -498,7 +523,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           {/* An empty feed keeps the heading, so the map stays one tap away. */}
           {dynamicDeals !== null && (deals.length > 0 || dynamicFlyers.length > 0) && (
             <>
-              <View style={[styles.sectionHeaderRow, styles.dealsHeading]}>
+              <View style={[styles.sectionHeaderRow, styles.section, styles.dealsHeading]}>
                 <Text style={[styles.sectionTitle, fonts.bold]} accessibilityRole="header">
                   Deals near you
                 </Text>
@@ -530,8 +555,9 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   title={deal.title}
                   details={deal.details}
                   price={deal.priceText}
-                  onPress={() => onDealPress?.(deal.title)}
-                  onAdd={() => showToast('Added', `${deal.title} added to shopping list`)}
+                  onPress={dealOpener(deal)}
+                  isAdded={listedAs(deal) !== undefined}
+                  onAdd={() => toggleDeal(deal)}
                 />
               ))}
             </>
@@ -595,22 +621,18 @@ const useStyles = createThemedStyles((colors) => ({
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    // The bell's 20pt glyph, not its 38pt target, ends on the page margin.
-    marginRight: -9,
   },
   locationPill: {
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginRight: spacing.sm,
   },
   locationText: {
     flexShrink: 1,
     fontSize: 11,
     color: colors.textMutedDark,
   },
-  // Glyph centres 38pt apart.
   headerButton: {
     width: HEADER_BUTTON_WIDTH,
     height: 44,
@@ -664,18 +686,13 @@ const useStyles = createThemedStyles((colors) => ({
   favoritesFilter: {
     height: 44,
     marginVertical: -spacing.sm,
-    // Puts the heart itself, not the circle around it, on the page margin.
+    // Puts the heart itself, not the padding around it, on the page margin.
     paddingLeft: GUTTER - FAVORITES_ICON_INSET,
     paddingRight: spacing.xs,
     justifyContent: 'center',
   },
   favoritesIcon: {
     padding: FAVORITES_ICON_INSET,
-    borderRadius: radii.full,
-  },
-  // The colours of the selected chip.
-  favoritesIconActive: {
-    backgroundColor: colors.primary,
   },
   categoriesDivider: {
     width: 1,
@@ -750,8 +767,11 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 18,
     marginBottom: 18,
+  },
+  // Outside the heading's row, so the tour's highlight starts at the words.
+  section: {
+    marginTop: 18,
   },
   sectionTitle: {
     fontSize: 18,

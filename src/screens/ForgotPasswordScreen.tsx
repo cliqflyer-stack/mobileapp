@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput } from 'react-native';
 import { Icon } from '../components/ui/Icon';
 import { createThemedStyles, spacing, useTheme, iconSizes } from '../theme';
 import {
@@ -10,6 +10,7 @@ import {
   FormMessage,
   ScreenWrapper,
 } from '../components/ui';
+import { useFocusOnArrival } from '../hooks/useFocusOnArrival';
 import { authApi } from '../services/authApi';
 import { ApiError } from '../services/http';
 import { validateEmail } from '../services/validation';
@@ -33,6 +34,8 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useFocusOnArrival(emailRef);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -86,6 +89,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       {/* Form Field */}
       <View style={styles.formContainer}>
         <Input
+          ref={emailRef}
           label="Email"
           placeholder="you@example.com"
           value={email}

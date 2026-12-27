@@ -93,3 +93,56 @@ export const tabBarMotion = {
   /** Control points of the cubic-bezier curve: quick start, soft landing, no overshoot. */
   easing: [0.32, 0.72, 0, 1],
 } as const;
+
+/** Motion tokens for swiping from one flyer to the next. */
+export const flyerSwipeMotion = {
+  /** A drag must move this many points before it counts as sideways or up and down. */
+  axisSlop: 4,
+  /** Letting go past this share of the width, or faster than this many points a second, turns the page. */
+  turnShare: 0.28,
+  turnVelocity: 450,
+  /** How much of the finger's movement the first and last flyers still follow outwards. */
+  edgeResistance: 0.25,
+  spring: { damping: 28, stiffness: 240, mass: 1, overshootClamping: true },
+  /** The next flyer's store name and dates fading in, and how faint they start. */
+  headerFade: 220,
+  headerDim: 0.35,
+  controlsFade: 160,
+} as const;
+
+/** Motion tokens for the store sheet on the map: sliding in and out, and being swiped down to close. */
+export const mapSheetMotion = {
+  slideDuration: 280,
+  /** Control points of the cubic-bezier curve: quick start, soft landing, no overshoot. */
+  easing: [0.32, 0.72, 0, 1],
+  /** A touch must move this many points downward before the sheet follows it. */
+  swipeSlop: 8,
+  /** Letting go past this share of its height, or faster than this many points a second, closes it. */
+  closeShare: 0.25,
+  closeVelocity: 800,
+} as const;
+
+/** Motion tokens for the shopping list count in a header, when it changes. */
+export const listCountMotion = {
+  /** The badge grows to this many times its size, then springs back. */
+  popScale: 1.5,
+  popDuration: 140,
+  settle: { damping: 9, stiffness: 220, mass: 0.8 },
+  /** With the last item gone, the badge shrinks away in this time instead. */
+  leaveDuration: 220,
+  /** The ring spreads to this many times the badge's size while it fades from this opacity. */
+  ringScale: 2.6,
+  ringOpacity: 0.5,
+  ringDuration: 700,
+} as const;
+
+/** Motion tokens for the first-time tour. */
+export const tourMotion = {
+  /** Lets a screen change finish before anything is measured. */
+  settle: 400,
+  fadeIn: 220,
+  /** The highlight and the card moving to the next step. */
+  moveDuration: 320,
+  /** Control points of the cubic-bezier curve: quick start, soft landing, no overshoot. */
+  easing: [0.32, 0.72, 0, 1],
+} as const;

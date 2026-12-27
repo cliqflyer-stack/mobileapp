@@ -1,24 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { TitleHeader } from '../components/ui/AppHeader';
+import { Button } from '../components/ui/Button';
 import { Icon } from '../components/ui/Icon';
 import { SearchResults, SearchScope } from '../components/home/SearchResults';
 import { FilterChip } from '../components/search/FilterChip';
+import { RecentSearchPill } from '../components/search/RecentSearchPill';
 import { SectionHeader } from '../components/search/SectionHeader';
 import { DealTicket } from '../components/ui/DealTicket';
+import { StoreLogo } from '../components/ui/StoreLogo';
 import { ScreenWrapper } from '../components/ui/ScreenWrapper';
 import { useFavoriteStores } from '../context/FavoriteStoresContext';
 import { useShoppingList } from '../context/ShoppingListContext';
 import { DealOffer, DealPage, NO_FILTERS, offerAsListItem, offerKey } from '../data/dealData';
 import { StoreFlyer } from '../data/flyerData';
 import { formatPrice, unitLabel } from '../data/listData';
+import { useFocusOnArrival } from '../hooks/useFocusOnArrival';
 import { useHomeSearch } from '../hooks/useHomeSearch';
 import { useInterFonts } from '../hooks/useInterFonts';
 import { useNearestStore } from '../hooks/useNearestStore';
 import { useRecentSearches } from '../hooks/useRecentSearches';
 import { getFlyers } from '../services/api';
 import { searchOffers } from '../services/offersApi';
-import { addRecentSearch, clearRecentSearches } from '../services/recentSearches';
+import { confirmAction } from '../services/feedback';
+import { addRecentSearch, clearRecentSearches, removeRecentSearch } from '../services/recentSearches';
 import { MAX_SEARCH_LENGTH, MIN_SEARCH_LENGTH, StoreRef } from '../services/searchApi';
 import { createThemedStyles, radii, search as sizes, spacing, useTheme, iconSizes } from '../theme';
 
@@ -37,6 +42,7 @@ interface SearchScreenProps {
   onOpenDeal: (productId: string, flyerId: string, offer?: DealOffer) => void;
   onOpenFlyer: (flyerId: string, productId?: string) => void;
   onOpenStore: (store: StoreRef) => void;
+  onEditFavorites: () => void;
   onAskAi: (query: string) => void;
 }
 
@@ -61,6 +67,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   onOpenDeal,
   onOpenFlyer,
   onOpenStore,
+  onEditFavorites,
   onAskAi,
 }) => {
   const styles = useStyles();
@@ -73,15 +80,13 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   const list = useShoppingList();
   const nearestStore = useNearestStore(cityId);
   const [scope, setScope] = useState<SearchScope>('all');
-  const [managing, setManaging] = useState(false);
+  /** A tap on a recent search removes it instead of searching again. */
+  const [editingRecent, setEditingRecent] = useState(false);
   /** This week's flyers, searched on the phone when the API cannot be reached. */
   const [flyers, setFlyers] = useState<StoreFlyer[]>([]);
   const [matches, setMatches] = useState<{ query: string; page: DealPage } | null>(null);
 
-  const focusOnArrival = useRef(takeFocus);
-  useEffect(() => {
-    if (focusOnArrival.current()) fieldRef.current?.focus();
-  }, []);
+  useFocusOnArrival(fieldRef, takeFocus);
 
   useEffect(() => {
     let active = true;
@@ -110,6 +115,18 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
     onSubmit(term);
   };
 
+  const removeRecent = (term: string) => {
+    if (recent.length === 1) setEditingRecent(false);
+    void removeRecentSearch(term);
+  };
+
+  const clearRecent = async () => {
+    const sure = await confirmAction('Clear recent searches?', 'This removes all of them from this phone.', 'Clear all');
+    if (!sure) return;
+    setEditingRecent(false);
+    await clearRecentSearches();
+  };
+
   const placeOf = (offer: DealOffer) => {
     const place = nearestStore(offer);
     return [offer.merchantName, place?.store.city.trim() ?? offer.city?.trim(), place?.distance]
@@ -118,7 +135,6 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   };
 
   const shownMatches = matches && matches.query === latest && matches.page.total > 0 ? matches : null;
-  const hasShortcuts = favorites.stores.length > 0 || recent.length > 0;
   const total = shownMatches?.page.total ?? 0;
 
   return (
@@ -218,68 +234,82 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
         </>
       ) : (
         <>
-          {favorites.stores.length > 0 && (
-            <>
-              <SectionHeader
-                title="Favourite stores"
-                action={managing ? 'Done' : 'Manage'}
-                onAction={() => setManaging((value) => !value)}
-                actionLabel={managing ? 'Finish managing favourite stores' : 'Manage favourite stores'}
-              />
-              <View style={styles.chips}>
-                {favorites.stores.map((store) => (
-                  <FilterChip
-                    key={store.merchantId}
-                    label={store.name}
-                    icon={<Icon name={managing ? 'x' : 'heart'} size={iconSizes.inline} color={colors.textOnLime} />}
-                    onPress={() => {
-                      if (managing) favorites.toggle(store);
-                      else {
-                        const { name, ...brand } = store;
-                        onOpenStore({ ...brand, title: name, subtitle: 'Current flyers' });
-                      }
-                    }}
-                    accessibilityLabel={
-                      managing ? `Remove ${store.name} from favourites` : `${store.name}. Show its flyers`
-                    }
-                  />
-                ))}
-              </View>
-            </>
+          <SectionHeader
+            title="Favourite stores"
+            action={favorites.stores.length > 0 ? 'Edit' : undefined}
+            onAction={onEditFavorites}
+            actionLabel="Edit favourite stores"
+          />
+          {favorites.stores.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              style={styles.storeRow}
+              contentContainerStyle={styles.storeRowContent}
+            >
+              {favorites.stores.map((store) => (
+                <TouchableOpacity
+                  key={store.merchantId}
+                  onPress={() => {
+                    const { name, ...brand } = store;
+                    onOpenStore({ ...brand, title: name, subtitle: 'Current flyers' });
+                  }}
+                  activeOpacity={0.7}
+                  style={styles.store}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${store.name}. Show its flyers`}
+                >
+                  <StoreLogo {...store} />
+                  <Text style={[styles.storeName, fonts.regular]} numberOfLines={2} maxFontSizeMultiplier={1.6}>
+                    {store.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          ) : (
+            <Button
+              label="Add favourite stores"
+              variant="secondary"
+              iconName="heart"
+              onPress={onEditFavorites}
+              style={styles.addStores}
+            />
           )}
 
-          {recent.length > 0 && (
+          {recent.length > 0 ? (
             <>
               <SectionHeader
                 title="Recent searches"
-                action="Clear"
-                onAction={() => void clearRecentSearches()}
-                actionLabel="Clear recent searches"
+                action={editingRecent ? 'Done' : 'Edit'}
+                onAction={() => setEditingRecent((value) => !value)}
+                actionLabel={editingRecent ? 'Finish editing recent searches' : 'Edit recent searches'}
               />
-              {recent.map((term) => (
+              <View style={styles.recents}>
+                {recent.map((term) => (
+                  <RecentSearchPill
+                    key={term}
+                    term={term}
+                    editing={editingRecent}
+                    onPress={() => (editingRecent ? removeRecent(term) : submit(term))}
+                  />
+                ))}
+              </View>
+              {editingRecent ? (
                 <TouchableOpacity
-                  key={term}
-                  onPress={() => submit(term)}
+                  onPress={() => void clearRecent()}
                   activeOpacity={0.7}
-                  style={styles.recent}
+                  style={styles.clearAll}
                   accessibilityRole="button"
-                  accessibilityLabel={`Search for ${term} again`}
+                  accessibilityLabel="Clear all recent searches"
                 >
-                  <View style={styles.recentIcon}>
-                    <Icon name="history" color={colors.primaryDark} />
-                  </View>
-                  <Text style={[styles.recentText, fonts.semiBold]} numberOfLines={1}>
-                    {term}
-                  </Text>
-                  <Icon name="arrow-up-right" size={iconSizes.compact} color={colors.primary} />
+                  <Text style={[styles.clearAllText, fonts.semiBold]}>Clear all</Text>
                 </TouchableOpacity>
-              ))}
+              ) : null}
             </>
-          )}
-
-          {!hasShortcuts && (
+          ) : (
             <Text style={[styles.hint, fonts.regular]}>
-              Search for a product, store or flyer. Your searches and the stores you mark with a heart show up here.
+              Search for a product, store or flyer. Your recent searches show up here.
             </Text>
           )}
 
@@ -401,27 +431,50 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: sizes.type.body,
     color: colors.primary,
   },
-  recent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 58,
+  // Runs to the edges of the screen, so logos scroll off it instead of stopping at the margin.
+  storeRow: {
+    flexGrow: 0,
+    marginHorizontal: -sizes.gutter,
   },
-  recentIcon: {
-    width: sizes.iconTile,
-    height: sizes.iconTile,
-    borderRadius: radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.sageContainer,
+  storeRowContent: {
+    gap: spacing.sm,
+    // Half of the space around a logo in its cell, so the first one lines up with the title.
+    paddingHorizontal: sizes.gutter - (sizes.storeCell - sizes.storeLogo) / 2,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.lg,
   },
-  recentText: {
-    flex: 1,
-    fontSize: sizes.type.body,
+  store: {
+    width: sizes.storeCell,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  storeName: {
+    fontSize: sizes.type.small,
+    textAlign: 'center',
     color: colors.primaryDark,
   },
+  addStores: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  recents: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  clearAll: {
+    alignSelf: 'flex-start',
+    minHeight: sizes.touch,
+    justifyContent: 'center',
+  },
+  clearAllText: {
+    fontSize: sizes.type.body,
+    color: colors.error,
+  },
   hint: {
-    marginTop: spacing['2xl'],
+    marginTop: spacing.md,
     fontSize: sizes.type.body,
     lineHeight: 21,
     color: colors.textSecondary,

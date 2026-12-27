@@ -62,7 +62,8 @@ import {
   spacing,
   useTheme, iconSizes
 } from '../theme';
-import { aiEmblem, aiEmblemSize } from '../components/ai/aiResultsSvgs';
+// Used by the AI summary card, which is hidden for now.
+// import { aiEmblem, aiEmblemSize } from '../components/ai/aiResultsSvgs';
 import { mic } from '../components/ai/aiHomeSvgs';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { Icon } from '../components/ui/Icon';
@@ -602,6 +603,8 @@ export const AiScreen: React.FC<AiScreenProps> = ({
     </View>
   );
 
+  // Hidden for now: its call at the end of renderResults is commented out.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so the section can come back
   const renderFollowUp = (data: AiSearchResponse) => (
     <View style={styles.followUp}>
       <Text style={styles.followUpTitle} accessibilityRole="header">
@@ -753,6 +756,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
             ))}
           </View>
 
+          {/* AI summary, hidden for now. The retry button below belongs at the end of this card.
           <View style={styles.assistantCard}>
             <View style={styles.assistantTitleRow}>
               <ThemedSvgXml xml={aiEmblem} {...aiEmblemSize} />
@@ -761,20 +765,21 @@ export const AiScreen: React.FC<AiScreenProps> = ({
               </Text>
             </View>
             <Text style={styles.assistantBody}>{data.assistantSummary}</Text>
-            {data.offline && (
-              <TouchableOpacity
-                style={styles.suggestionTarget}
-                activeOpacity={0.7}
-                onPress={() => searchAgain(data.query)}
-                accessibilityRole="button"
-                accessibilityLabel="Try smart search again"
-              >
-                <View style={styles.suggestion}>
-                  <Text style={styles.suggestionText}>Try smart search again</Text>
-                </View>
-              </TouchableOpacity>
-            )}
           </View>
+          */}
+          {data.offline && (
+            <TouchableOpacity
+              style={styles.suggestionTarget}
+              activeOpacity={0.7}
+              onPress={() => searchAgain(data.query)}
+              accessibilityRole="button"
+              accessibilityLabel="Try smart search again"
+            >
+              <View style={styles.suggestion}>
+                <Text style={styles.suggestionText}>Try smart search again</Text>
+              </View>
+            </TouchableOpacity>
+          )}
           <Text style={styles.disclaimer}>{data.disclaimer}</Text>
         </View>
 
@@ -849,7 +854,8 @@ export const AiScreen: React.FC<AiScreenProps> = ({
           )}
         </View>
 
-        {renderFollowUp(data)}
+        {/* "Anything else on your list?" and its input, hidden for now. */}
+        {/* {renderFollowUp(data)} */}
       </>
     );
   };

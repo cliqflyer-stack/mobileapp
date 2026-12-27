@@ -23,10 +23,15 @@ const UNAVAILABLE =
     ? 'Voice input isn’t supported in this browser.'
     : 'Voice input isn’t available in this version of the app.';
 const NOT_ALLOWED = 'Allow microphone and speech recognition access in your settings to use voice input.';
+/** Android: the app has the microphone, but the phone's speech service (often the Google app) does not. */
+const SERVICE_NOT_ALLOWED =
+  'Allow your phone’s speech service, usually the Google app, to use the microphone in your settings.';
 const FAILED = 'Voice input didn’t work. Please try again.';
 
 /** Listening stops by itself after this long. */
 const MAX_LISTENING_MS = 5 * 60 * 1000;
+/** The pause Android is asked to wait through before it ends a run. Some phones ignore this. */
+const ANDROID_PAUSE_MS = 4000;
 /** How long to wait, after a stop, for the last words before ending anyway. */
 const STOP_TIMEOUT_MS = 3000;
 /** Recognizers end by themselves now and then. Giving up takes this many failed runs in a row. */
@@ -42,8 +47,8 @@ const KEEP_AWAKE_TAG = 'voice-input';
  * Android's continuous mode records the microphone itself and pipes the sound to the speech
  * service. When that recording cannot start, or the phone's service does not take piped sound (as
  * on some Samsung phones), the mic shows as on and nothing is ever heard, with no error. Android
- * keeps the service's own microphone instead, asks it to wait through pauses, and is started again
- * when it ends anyway.
+ * keeps the service's own microphone instead, and is started again after a run that heard speech.
+ * A run that heard nothing ends the session, because Android beeps every time listening starts.
  */
 const RECOGNITION_OPTIONS = {
   lang: 'en-US',
@@ -52,9 +57,8 @@ const RECOGNITION_OPTIONS = {
     ? {
         continuous: false,
         androidIntentOptions: {
-          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: MAX_LISTENING_MS,
-          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: MAX_LISTENING_MS,
-          EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS: MAX_LISTENING_MS,
+          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: ANDROID_PAUSE_MS,
+          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: ANDROID_PAUSE_MS,
         },
       }
     : { continuous: true }),
@@ -79,6 +83,8 @@ const errorMessage = (code: string): string | null => {
       return null;
     case 'not-allowed':
       return NOT_ALLOWED;
+    case 'service-not-allowed':
+      return Platform.OS === 'android' ? SERVICE_NOT_ALLOWED : FAILED;
     case 'no-speech':
     case 'speech-timeout':
       return 'We didn’t hear anything. Tap the mic and try again.';
@@ -100,7 +106,10 @@ interface VoiceInputOptions {
   onError: (message: string) => void;
 }
 
-/** Dictation into a text box. Listens, through pauses, until it is stopped or the time is up. */
+/**
+ * Dictation into a text box. Listens, through pauses, until it is stopped or the time is up.
+ * On Android it also ends once nobody is speaking.
+ */
 export const useVoiceInput = (options: VoiceInputOptions) => {
   const [isListening, setIsListening] = useState(false);
   // Read by the recognizer's callbacks, which outlive the render that started them.
@@ -265,7 +274,10 @@ export const useVoiceInput = (options: VoiceInputOptions) => {
           failedRuns = failed ? failedRuns + 1 : 0;
           if (failedRuns >= MAX_FAILED_RUNS) fail(runError ?? 'unknown');
           else if (failed) retry = setTimeout(run, RETRY_DELAY_MS);
-          else run();
+          else if (Platform.OS !== 'android' || runHeard) run();
+          else if (runError) fail(runError);
+          else if (!heardAnything) fail('no-speech');
+          else finish();
         }),
         // The microphone must not stay on after the app is left.
         AppState.addEventListener('change', (state) => {

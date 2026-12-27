@@ -41,6 +41,7 @@ import LogOut from 'lucide-react-native/icons/log-out';
 import Mail from 'lucide-react-native/icons/mail';
 import MapIcon from 'lucide-react-native/icons/map';
 import MapPin from 'lucide-react-native/icons/map-pin';
+import Menu from 'lucide-react-native/icons/menu';
 import MessageSquare from 'lucide-react-native/icons/message-square';
 import Minus from 'lucide-react-native/icons/minus';
 import Moon from 'lucide-react-native/icons/moon';
@@ -60,6 +61,7 @@ import Sun from 'lucide-react-native/icons/sun';
 import Tag from 'lucide-react-native/icons/tag';
 import Trash2 from 'lucide-react-native/icons/trash-2';
 import UserRound from 'lucide-react-native/icons/user-round';
+import UserRoundPlus from 'lucide-react-native/icons/user-round-plus';
 import WifiOff from 'lucide-react-native/icons/wifi-off';
 import X from 'lucide-react-native/icons/x';
 import { iconSizes, iconStroke, useTheme } from '../../theme';
@@ -105,6 +107,7 @@ const ICONS = {
   mail: Mail,
   map: MapIcon,
   'map-pin': MapPin,
+  menu: Menu,
   'message-square': MessageSquare,
   minus: Minus,
   moon: Moon,
@@ -124,6 +127,7 @@ const ICONS = {
   tag: Tag,
   'trash-2': Trash2,
   'user-round': UserRound,
+  'user-round-plus': UserRoundPlus,
   'wifi-off': WifiOff,
   x: X,
 } as const;

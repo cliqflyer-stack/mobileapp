@@ -6,12 +6,34 @@ import { SettingsScreen } from '../components/settings/SettingsScreen';
 import { HELP_TOPICS } from '../data/helpData';
 import { canEmailSupport, emailSupport } from '../services/support';
 
-export const HelpScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => (
-  <SettingsScreen title="Help & support" subtitle="Quick answers to common questions." onBack={onBack}>
+interface HelpScreenProps {
+  onBack: () => void;
+  backLabel?: string;
+  /** A question that is already open, for links to one answer. */
+  openQuestion?: string;
+  /** Shows the first-time tour again. */
+  onTakeTour: () => void;
+}
+
+export const HelpScreen: React.FC<HelpScreenProps> = ({ onBack, backLabel, openQuestion, onTakeTour }) => (
+  <SettingsScreen
+    title="Help & support"
+    subtitle="Quick answers to common questions."
+    onBack={onBack}
+    backLabel={backLabel}
+  >
+    <SettingsGroup title="Getting started">
+      <SettingsRow
+        icon="compass"
+        title="Take the app tour"
+        subtitle="A quick look at the main features"
+        onPress={onTakeTour}
+      />
+    </SettingsGroup>
     {HELP_TOPICS.map(({ title, questions }) => (
       <SettingsGroup key={title} title={title}>
         {questions.map((item) => (
-          <FaqRow key={item.question} {...item} />
+          <FaqRow key={item.question} {...item} startOpen={item.question === openQuestion} />
         ))}
       </SettingsGroup>
     ))}

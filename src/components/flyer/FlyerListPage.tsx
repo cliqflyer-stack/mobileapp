@@ -29,7 +29,8 @@ interface FlyerListPageProps {
   onBack: () => void;
   /** The screen Back leads to. Plain "Back" when that varies. */
   backLabel?: string;
-  onFlyerPress: (flyerId: string) => void;
+  /** Also gives every flyer of the list, in its order. */
+  onFlyerPress: (flyerId: string, listIds: string[]) => void;
 }
 
 /** Between the cards of a grid, both ways. */
@@ -81,6 +82,8 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
     if (store) favoriteStores.toggle(store);
   };
 
+  const open = (flyerId: string) => onFlyerPress(flyerId, (flyers ?? []).map((flyer) => flyer.id));
+
   const storeCount = new Set(flyers?.map((flyer) => flyer.merchantId ?? flyer.storeName)).size;
 
   return (
@@ -113,7 +116,7 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
                 storeLogoColor={flyer.storeLogoColor}
                 flyerSubtitle={flyer.flyerDate}
                 imageSource={flyer.flyerImage}
-                onPress={() => onFlyerPress(flyer.id)}
+                onPress={() => open(flyer.id)}
               />
             </View>
           ) : (
@@ -128,7 +131,7 @@ export const FlyerListPage: React.FC<FlyerListPageProps> = ({
               imageSource={flyer.flyerImage}
               isFavorite={favoriteStores.has(flyer.merchantId)}
               onToggleFavorite={() => toggleFavorite(flyer)}
-              onPress={() => onFlyerPress(flyer.id)}
+              onPress={() => open(flyer.id)}
             />
           )
         }

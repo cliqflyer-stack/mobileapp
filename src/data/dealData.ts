@@ -37,10 +37,22 @@ export interface DealDetails extends DealOffer {
 
 export type DealSort = 'relevance' | 'price' | 'ending';
 
+/** In cents. Null for an open end. */
+export interface PriceRange {
+  minCents: number | null;
+  maxCents: number | null;
+}
+
 export interface DealFilters {
   sort: DealSort;
   onSale: boolean;
   merchantIds: readonly string[];
+  /** Only set for the deals of a watched word. */
+  range?: PriceRange;
+  /** Matches as the watch list does: "ham" does not find "shampoo". */
+  wholeWords?: boolean;
+  /** Stores shown before the others, whatever the order. */
+  firstMerchantIds?: readonly string[];
 }
 
 export const NO_FILTERS: DealFilters = { sort: 'relevance', onSale: false, merchantIds: [] };
@@ -50,6 +62,10 @@ export const SORT_LABELS: Record<DealSort, string> = {
   price: 'Lowest price',
   ending: 'Ending soon',
 };
+
+/** The order in use, in words. */
+export const sortLabel = (filters: DealFilters): string =>
+  filters.firstMerchantIds ? 'Favourites first' : SORT_LABELS[filters.sort];
 
 export interface DealStore {
   merchantId: string;

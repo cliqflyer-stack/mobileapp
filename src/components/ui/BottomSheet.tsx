@@ -13,6 +13,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Icon } from './Icon';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
+import { KeyboardSafeView } from './KeyboardSafeView';
 import { createThemedStyles, radii, spacing, useTheme } from '../../theme';
 
 interface BottomSheetProps {
@@ -30,7 +31,8 @@ const Sheet: React.FC<Omit<BottomSheetProps, 'visible'>> = ({ title, onClose, ch
   const fonts = useInterFonts();
   const insets = useSafeAreaInsets();
   return (
-    <View style={styles.backdrop}>
+    // The keyboard moves the sheet up instead of covering its fields.
+    <KeyboardSafeView style={styles.backdrop}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
       <View
         style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
@@ -50,10 +52,12 @@ const Sheet: React.FC<Omit<BottomSheetProps, 'visible'>> = ({ title, onClose, ch
             <Icon name="x" color={colors.primaryDark} />
           </TouchableOpacity>
         </View>
-        <ScrollView style={styles.body}>{children}</ScrollView>
+        <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
         {footer}
       </View>
-    </View>
+    </KeyboardSafeView>
   );
 };
 

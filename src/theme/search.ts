@@ -7,6 +7,10 @@ export const search = {
   chipHeight: 26,
   pillHeight: 36,
   iconTile: 42,
+  /** The round store logos, the width of one in the row, and the heart on the chosen ones. */
+  storeLogo: 60,
+  storeCell: 76,
+  heartBadge: 26,
   offerThumb: { width: 96, height: 104 },
   addButton: 36,
   hero: 180,

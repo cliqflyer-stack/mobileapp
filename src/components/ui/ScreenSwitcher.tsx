@@ -19,6 +19,7 @@ export type ScreenId =
   | 'store'
   | 'weekly_flyers'
   | 'search'
+  | 'edit_favorites'
   | 'search_results'
   | 'deal'
   | 'map'

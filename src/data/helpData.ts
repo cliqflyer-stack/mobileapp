@@ -1,3 +1,6 @@
+/** Opened from the sheets for sharing a list. */
+export const SHARING_QUESTION = 'How does sharing a list work?';
+
 /** The answers on the Help screen. Keep them true to what the app does. */
 export const HELP_TOPICS: readonly { title: string; questions: readonly { question: string; answer: string }[] }[] = [
   {
@@ -24,7 +27,12 @@ export const HELP_TOPICS: readonly { title: string; questions: readonly { questi
       {
         question: 'What is the watch list for?',
         answer:
-          'It follows the price of a product at one store chain, so you can see when the price drops below what it was when you added it.',
+          'It has two parts. Watch a word, such as milk, to see every current deal for it, and set a price range, an order or your favourite stores if you like. Or tap the heart on a product to follow its price at one store chain and see when it drops. Phone alerts are for products only; words show their deals in the app.',
+      },
+      {
+        question: SHARING_QUESTION,
+        answer:
+          'On the List tab, tap the person with a plus and send the link. When they accept, your two shopping lists become one, and everyone on it sees each other’s name and can add, change and remove items. Up to 6 people can share a list, and you all need a Swippe account. Anyone can leave at any time and keeps a copy. A link works for one person and ends after 7 days, so only send it to people you trust.',
       },
       {
         question: 'Can I see my list on another phone?',

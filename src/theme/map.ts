@@ -11,7 +11,10 @@ export const mapSizes = {
   sheetRadius: 28,
   handle: { width: 36, height: 4 },
   closeDisc: 32,
-  flyer: { height: 92, imageWidth: 120 },
+  /** Close estimates of the store count card and the store sheet, until they are measured. */
+  cardHeight: 92,
+  sheetHeight: 396,
+  flyer: { height: 148, imageWidth: 132 },
   actionHeight: 48,
   type: {
     title: 22,

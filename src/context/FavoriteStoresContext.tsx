@@ -10,6 +10,8 @@ export interface FavoriteStore {
   initial: string;
   logoBg: string;
   logoColor: string;
+  /** Missing for a store without a logo, and for favourites kept by older versions. */
+  logoUrl?: string;
 }
 
 interface FavoriteStoresValue {
@@ -29,6 +31,7 @@ export const favoriteFromFlyer = (flyer: StoreFlyer): FavoriteStore | null =>
         initial: flyer.storeLogoInitial,
         logoBg: flyer.storeLogoBg,
         logoColor: flyer.storeLogoColor ?? lightColors.textOnBrand,
+        logoUrl: flyer.storeLogoUrl,
       };
 
 const KEY = 'swippe:pref:favorite-stores';
@@ -37,8 +40,11 @@ const FavoriteStoresContext = createContext<FavoriteStoresValue | null>(null);
 
 const isStore = (value: unknown): value is FavoriteStore => {
   const store = value as Partial<FavoriteStore> | null;
-  return [store?.merchantId, store?.name, store?.initial, store?.logoBg, store?.logoColor].every(
-    (field) => typeof field === 'string',
+  return (
+    [store?.merchantId, store?.name, store?.initial, store?.logoBg, store?.logoColor].every(
+      (field) => typeof field === 'string',
+    ) &&
+    (store?.logoUrl === undefined || typeof store.logoUrl === 'string')
   );
 };
 

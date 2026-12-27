@@ -9,6 +9,7 @@ import { useInterFonts } from '../../hooks/useInterFonts';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
 import { Icon, type IconName } from './Icon';
 import { swippeAi } from './tabIcons';
+import { useTourTarget } from '../tour/TourTargets';
 
 export type TabKey = 'explore' | 'list' | 'ai' | 'account';
 
@@ -22,7 +23,7 @@ const TABS: { key: TabKey; label: string; icon: IconName | 'swippe-ai' }[] = [
 /** Recolours the SwippeAI mark's strokes for the active and inactive states. */
 const tint = (xml: string, color: string) => xml.replace(/stroke="#[0-9A-Fa-f]{6}"/g, `stroke="${color}"`);
 
-/** Figma 56:942 */
+/** Figma 370:49 */
 const BAR = { width: 308, height: 67, padding: 12, gap: 4, capsuleWidth: 75, capsuleHeight: 58, minBottom: 24 };
 /** Icon, label and marker stacked, with the space between them. */
 const ITEM = { icon: 20, label: 12, markerWidth: 18, markerHeight: 3, gap: 5 };
@@ -63,6 +64,9 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
   const fonts = useInterFonts();
   const hasBackdropBlur = PLATFORM_CAN_BLUR && (Platform.OS !== 'android' || !!blurTarget);
 
+  // The first-time tour points at these two.
+  const listTarget = useTourTarget('list');
+  const aiTarget = useTourTarget('ai');
   const reduceMotion = useReduceMotion();
   const { width: windowWidth } = useWindowDimensions();
   const [barWidth, setBarWidth] = useState(() => Math.min(BAR.width, windowWidth * 0.92));
@@ -118,9 +122,11 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
           style={[styles.glassLayer, hasBackdropBlur ? styles.glassFill : styles.solidFill]}
           pointerEvents="none"
         />
-        <Animated.View style={[styles.capsule, capsuleStyle]} pointerEvents="none">
-          <View style={styles.activeMarker} />
-        </Animated.View>
+        <View style={styles.capsuleClip} pointerEvents="none">
+          <Animated.View style={[styles.capsule, capsuleStyle]}>
+            <View style={styles.activeMarker} />
+          </Animated.View>
+        </View>
         {TABS.map((tab) => {
           const isActive = tab.key === activeTab;
           const color = isActive ? colors.primary : colors.primaryDark;
@@ -128,6 +134,7 @@ export const FloatingTabBar: React.FC<FloatingTabBarProps> = ({
           return (
             <TouchableOpacity
               key={tab.key}
+              {...(tab.key === 'list' ? listTarget : tab.key === 'ai' ? aiTarget : null)}
               onPress={() => onTabPress?.(tab.key)}
               activeOpacity={0.8}
               style={styles.tabButton}
@@ -200,6 +207,12 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
     gap: ITEM.gap,
   },
+  // Keeps the capsule's shadow inside the bar, as in Figma.
+  capsuleClip: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: radii.full,
+    overflow: 'hidden',
+  },
   capsule: {
     position: 'absolute',
     top: CAPSULE_TOP,
@@ -209,6 +222,7 @@ const useStyles = createThemedStyles((colors) => ({
     height: BAR.capsuleHeight,
     borderRadius: radii.full,
     backgroundColor: colors.tabCapsule,
+    ...shadows.dock,
   },
   iconBox: {
     width: ITEM.icon,

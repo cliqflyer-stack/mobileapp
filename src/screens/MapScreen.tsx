@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/ui/Button';
 import { Icon, type IconName } from '../components/ui/Icon';
@@ -91,7 +92,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
   const [headerHeight, setHeaderHeight] = useState(
     safeTop + spacing.xs + mapSizes.touch * 2 + mapSizes.headerGap + mapSizes.fieldHeight + spacing.lg,
   );
-  const [cardHeight, setCardHeight] = useState<number>(mapSizes.flyer.height);
+  const [cardHeight, setCardHeight] = useState<number>(mapSizes.cardHeight);
+  const [sheetHeight, setSheetHeight] = useState<number>(mapSizes.sheetHeight);
 
   useEffect(() => {
     let active = true;
@@ -165,13 +167,12 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
   const select = useCallback((id: string) => setSelectedId(id), []);
   const deselect = useCallback(() => setSelectedId(null), []);
 
-  // A store picked with the card's button is centred only once its sheet has taken its space.
-  const centerNext = useRef<Point | null>(null);
+  // The sheet covers the bottom of the map, so the chosen store moves to the middle of what is left.
+  const { latitude, longitude } = selected ?? {};
   useEffect(() => {
-    if (!selectedId || !centerNext.current) return;
-    mapRef.current?.centerOn(centerNext.current);
-    centerNext.current = null;
-  }, [selectedId]);
+    if (latitude === undefined || longitude === undefined) return;
+    mapRef.current?.centerOn({ latitude, longitude });
+  }, [latitude, longitude, sheetHeight]);
 
   const locate = async () => {
     const result = await getDevicePoint({ ask: true }).catch(() => ({ status: 'unavailable' as const }));
@@ -210,14 +211,15 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
   // What the map has to keep clear of.
   const covered = {
     top: headerHeight,
-    bottom: selected ? mapSizes.sheetRadius : tabBarClearance + spacing.md + cardHeight + spacing.sm,
+    bottom: selected ? sheetHeight : tabBarClearance + spacing.md + cardHeight + spacing.sm,
   };
 
   return (
     <View style={styles.screen}>
       {/* The map gives up room to the keyboard so the card over it stays reachable. */}
       <KeyboardSafeView>
-        <View style={styles.canvas}>
+        {/* The still view that the store sheet's swipe is measured against. */}
+        <GestureHandlerRootView style={styles.canvas}>
           {stores === null ? (
             <View style={[styles.centre, { paddingTop: headerHeight }]}>
               {failed ? (
@@ -263,10 +265,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
                     {shown.length > 0 ? (
                       <TouchableOpacity
                         style={styles.cardAction}
-                        onPress={() => {
-                          centerNext.current = shown[0];
-                          select(shown[0].id);
-                        }}
+                        onPress={() => select(shown[0].id)}
                         activeOpacity={0.7}
                         accessibilityRole="button"
                         accessibilityLabel={userPoint ? 'Nearest store' : 'Show a store'}
@@ -289,16 +288,16 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack, cityId, cityName, 
               )}
             </>
           )}
-        </View>
-
-        {selected ? (
-          <StoreDetailPreviewSheet
-            store={selected}
-            onClose={deselect}
-            onViewFlyer={onOpenFlyer}
-            onDirections={directions}
-          />
-        ) : null}
+          {selected ? (
+            <StoreDetailPreviewSheet
+              store={selected}
+              onClose={deselect}
+              onHeight={setSheetHeight}
+              onViewFlyer={onOpenFlyer}
+              onDirections={directions}
+            />
+          ) : null}
+        </GestureHandlerRootView>
       </KeyboardSafeView>
 
       {/* After the map, so it is drawn over it; touches between its controls reach the map. */}

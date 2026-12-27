@@ -15,7 +15,8 @@ interface ChoiceRowProps {
   onPress: () => void;
 }
 
-const ChoiceRow: React.FC<ChoiceRowProps> = ({ label, detail, selected, kind, onPress }) => {
+/** One line to pick, in a sheet. */
+export const ChoiceRow: React.FC<ChoiceRowProps> = ({ label, detail, selected, kind, onPress }) => {
   const styles = useStyles();
   const { colors } = useTheme();
   const fonts = useInterFonts();
@@ -53,9 +54,9 @@ export const SortSheet: React.FC<SheetProps> = ({ visible, filters, onChange, on
         key={sort}
         kind="radio"
         label={SORT_LABELS[sort]}
-        selected={filters.sort === sort}
+        selected={!filters.firstMerchantIds && filters.sort === sort}
         onPress={() => {
-          onChange({ ...filters, sort });
+          onChange({ ...filters, sort, firstMerchantIds: undefined });
           onClose();
         }}
       />

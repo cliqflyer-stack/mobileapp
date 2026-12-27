@@ -3,6 +3,7 @@ import { View, Text, TextInput } from 'react-native';
 import { createThemedStyles, spacing } from '../theme';
 import { AppHeader, Button, FormMessage, Input, ScreenWrapper } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useFocusOnArrival } from '../hooks/useFocusOnArrival';
 import { openPrivacyPolicy, openTerms } from '../services/support';
 import { ApiError } from '../services/http';
 import type { SessionUser } from '../services/session';
@@ -34,8 +35,10 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'email' | 'google' | null>(null);
+  const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useFocusOnArrival(nameRef);
 
   const clear = (field: Field) => {
     setErrors((e) => ({ ...e, [field]: undefined }));
@@ -115,6 +118,7 @@ export const CreateAccountScreen: React.FC<CreateAccountScreenProps> = ({
       {/* Form Fields */}
       <View style={styles.formContainer}>
         <Input
+          ref={nameRef}
           label="Name"
           placeholder="Your name"
           value={name}

@@ -15,6 +15,7 @@ import {
   fetchCities,
   getPermission,
   loadSavedCity,
+  locationName,
   resolvePostalCode,
   saveCity,
 } from '../services/location';
@@ -36,7 +37,9 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
   const { user, status: authStatus } = useAuth();
   const [cities, setCities] = useState<City[]>(FALLBACK_CITIES);
   const [selectedId, setSelectedId] = useState<string>(FALLBACK_CITIES[0].id);
-  const [savedId, setSavedId] = useState<string | null>(null);
+  // The detected town, while the selection came from a lookup. Picking from the list clears it.
+  const [placeName, setPlaceName] = useState<string | undefined>();
+  const [saved, setSaved] = useState<City | null>(null);
   const [postalCode, setPostalCode] = useState('');
   const [postalError, setPostalError] = useState<string | undefined>();
   const [detecting, setDetecting] = useState(false);
@@ -50,7 +53,15 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
     // A city the list does not know yet (list still loading, or offline) is added so it shows up.
     setCities((prev) => (prev.some((c) => c.id === city.id) ? prev : [city, ...prev]));
     setSelectedId(city.id);
+    setPlaceName(city.placeName);
   }, []);
+
+  const onSelectCity = (id: string) => {
+    lookupId.current++; // a lookup still running must not replace this pick
+    setResolving(false);
+    setSelectedId(id);
+    setPlaceName(undefined);
+  };
 
   const applyResult = useCallback(
     (result: DetectResult, source: 'gps' | 'postal') => {
@@ -61,9 +72,8 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
         return;
       }
       if (result.status === 'outside') {
-        const message = "We don't cover that area yet. Pick one of the cities below.";
-        if (source === 'postal') setPostalError(message);
-        else setNotice({ tone: 'info', message });
+        if (source === 'postal') setPostalError(result.message);
+        else setNotice({ tone: 'info', message: result.message });
         return;
       }
       if (result.status === 'denied') {
@@ -87,12 +97,12 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
   useEffect(() => {
     let active = true;
     (async () => {
-      const [list, saved] = await Promise.all([fetchCities(), loadSavedCity()]);
+      const [list, savedCity] = await Promise.all([fetchCities(), loadSavedCity()]);
       if (!active) return;
       setCities(list);
-      if (saved) {
-        setSavedId(saved.id);
-        choose(saved);
+      if (savedCity) {
+        setSaved(savedCity);
+        choose(savedCity);
         return;
       }
       const permission = await getPermission().catch(() => ({ granted: false, canAskAgain: true }));
@@ -161,7 +171,7 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
     lookupPostal(postalCode);
   };
 
-  const selectedCity = cities.find((c) => c.id === selectedId) ?? cities[0];
+  const selectedCity: City = { ...(cities.find((c) => c.id === selectedId) ?? cities[0]), placeName };
 
   const onUpdatePress = async () => {
     setSaving(true);
@@ -184,7 +194,9 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
         : 'Explore offers in this city',
   }));
 
-  const selectedCard = selectedId === savedId ? 'Current shopping area' : 'New shopping area. Tap Update to save it.';
+  const areaName = locationName(selectedCity);
+  const isSaved = saved?.id === selectedId && locationName(saved) === areaName;
+  const selectedCard = isSaved ? 'Current shopping area' : 'New shopping area. Tap Update to save it.';
 
   return (
     <SettingsScreen
@@ -203,8 +215,11 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
             )}
           </View>
           <View style={styles.areaText}>
-            <Text style={[styles.city, fonts.bold]}>{selectedCity.name}</Text>
+            <Text style={[styles.city, fonts.bold]}>{areaName}</Text>
             <Text style={[styles.small, fonts.regular]}>{selectedCard}</Text>
+            {areaName !== selectedCity.name ? (
+              <Text style={[styles.small, fonts.regular]}>Flyers come from {selectedCity.name}, the closest city with stores.</Text>
+            ) : null}
           </View>
         </View>
         <Input
@@ -254,7 +269,7 @@ export const NeighborhoodScreen: React.FC<NeighborhoodScreenProps> = ({ onBack, 
       <Text style={[styles.heading, fonts.bold]} accessibilityRole="header">
         Or pick a city
       </Text>
-      <CityListCard cities={cityRows} selectedId={selectedId} onSelectCity={setSelectedId} />
+      <CityListCard cities={cityRows} selectedId={selectedId} onSelectCity={onSelectCity} />
 
       <Button
         label="Update"

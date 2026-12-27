@@ -143,7 +143,9 @@ export const Button: React.FC<ButtonProps> = ({
 
 const useStyles = createThemedStyles((colors) => ({
   base: {
-    height: 50,
+    // Grows with large text, so a label is never cut off.
+    minHeight: 50,
+    paddingVertical: spacing.sm,
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
@@ -169,7 +171,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.danger,
   },
   card: {
-    height: settings.buttonHeight,
+    minHeight: settings.buttonHeight,
     borderRadius: radii.md,
   },
   secondary: {
@@ -214,6 +216,7 @@ const useStyles = createThemedStyles((colors) => ({
     marginRight: spacing.sm,
   },
   label: {
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: '600',
     textAlign: 'center',

@@ -31,6 +31,16 @@
               "scheme": "https",
               "host": "api.theswippe.com",
               "pathPrefix": "/p/"
+            },
+            {
+              "scheme": "https",
+              "host": "api.theswippe.com",
+              "pathPrefix": "/f/"
+            },
+            {
+              "scheme": "https",
+              "host": "api.theswippe.com",
+              "pathPrefix": "/l/"
             }
           ],
           "category": [

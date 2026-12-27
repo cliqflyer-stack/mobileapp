@@ -3,6 +3,9 @@ import { View } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import { createThemedStyles } from '../../theme';
 import { FloatingTabBar, TabKey } from './FloatingTabBar';
+import { ScreenFocusContext } from './screenFocus';
+
+export { ScreenFocusContext };
 
 interface TabBarOptions {
   /** Slide the bar out of the way, for example while a product sheet is open. */
@@ -10,12 +13,6 @@ interface TabBarOptions {
   /** Runs when the tab that is already selected is tapped, instead of navigating. */
   onReselect?: () => void;
 }
-
-/**
- * False for the frozen copy of the screen being left, which is still mounted during a transition
- * and must not change the bar.
- */
-export const ScreenFocusContext = createContext(true);
 
 const TabBarOptionsContext = createContext<(options: TabBarOptions | null) => void>(() => {});
 

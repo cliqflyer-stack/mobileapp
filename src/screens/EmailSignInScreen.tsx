@@ -10,6 +10,7 @@ import {
   ScreenWrapper,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useFocusOnArrival } from '../hooks/useFocusOnArrival';
 import { ApiError } from '../services/http';
 import type { SessionUser } from '../services/session';
 import { validateEmail } from '../services/validation';
@@ -44,7 +45,9 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
   const [emailError, setEmailError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useFocusOnArrival(emailRef);
 
   const submit = async () => {
     if (busy) return;
@@ -92,6 +95,7 @@ export const EmailSignInScreen: React.FC<EmailSignInScreenProps> = ({
       {/* Form Fields */}
       <View style={styles.formContainer}>
         <Input
+          ref={emailRef}
           label="Email"
           placeholder="you@example.com"
           value={email}

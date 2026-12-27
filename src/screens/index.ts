@@ -13,6 +13,7 @@ export * from './AiScreen';
 export * from './SearchHistoryScreen';
 export * from './ListScreen';
 export * from './SearchScreen';
+export * from './EditFavoritesScreen';
 export * from './SearchResultsScreen';
 export * from './DealScreen';
 

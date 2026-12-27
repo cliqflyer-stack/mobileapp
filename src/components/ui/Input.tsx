@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, TextInputProps, ViewStyle } from 'react-native';
+import { Platform, View, Text, TextInput, TouchableOpacity, TextInputProps, ViewStyle } from 'react-native';
 import { Icon, type IconName } from './Icon';
 import { createThemedStyles, spacing, useTheme } from '../../theme';
 
@@ -111,6 +111,8 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: '500',
     color: colors.primaryDark,
     paddingVertical: 0,
+    // The box around it shows the focus. A browser would not let it get narrower than about 170.
+    ...Platform.select({ web: { outlineStyle: 'none', minWidth: 0 } as object }),
   },
   inputWithLeftIcon: {
     paddingLeft: spacing.sm,

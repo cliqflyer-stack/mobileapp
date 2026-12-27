@@ -4,20 +4,27 @@
  * - swippe://reset-password?token=…            password reset email
  * - swippe://flyer/<flyerId>?product=<id>      "Open in Swippe" on a shared deal page
  * - https://<api host>/p/<productId>           the shared deal link itself (universal/app link)
+ * - https://<api host>/f/<flyerId>             the shared flyer link, likewise
+ * - swippe://list-invite/<token>               "Open in Swippe" on an invitation to a shared list
+ * - https://<api host>/l/<token>               the invitation link itself
  */
 const RESET_TOKEN_RE = /^[A-Za-z0-9_-]{20,200}$/;
+/** 32 random bytes as base64url, the way the API makes them. */
+const INVITE_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 /** exp/exps are Expo's development schemes. Other schemes (sign-in redirects) are not ours. */
 const APP_PROTOCOLS = ['swippe:', 'exp:', 'exps:'];
 
 export type AppLink =
   | { kind: 'reset_password'; token: string }
-  /** From our own scheme: the deal page already knows the flyer. */
+  /** From our own scheme, where the deal page already knows the flyer, or a shared flyer link. */
   | { kind: 'flyer'; flyerId: string; productId: string | null }
   /** From a shared https link, which carries only the product. */
-  | { kind: 'product'; productId: string };
+  | { kind: 'product'; productId: string }
+  /** An invitation to combine shopping lists. Nothing happens until the shopper accepts it. */
+  | { kind: 'list_invite'; token: string };
 
-/** `dealHosts` are the hosts whose /p/ links are ours. */
+/** `dealHosts` are the hosts whose /p/, /f/ and /l/ links are ours. */
 export function parseAppLink(url: string | null, dealHosts: readonly string[]): AppLink | null {
   if (!url) return null;
   let parsed: URL;
@@ -45,6 +52,12 @@ export function parseAppLink(url: string | null, dealHosts: readonly string[]): 
   if (first === 'p' && isWeb && dealHosts.includes(parsed.host)) {
     return { kind: 'product', productId: second };
   }
+  if (first === 'f' && isWeb && dealHosts.includes(parsed.host)) {
+    return { kind: 'flyer', flyerId: second, productId: null };
+  }
+  if ((first === 'l' && isWeb && dealHosts.includes(parsed.host)) || (first === 'list-invite' && !isWeb)) {
+    return INVITE_TOKEN_RE.test(second) ? { kind: 'list_invite', token: second } : null;
+  }
   if (first === 'flyer' && !isWeb) {
     const product = parsed.searchParams.get('product');
     return { kind: 'flyer', flyerId: second, productId: product && ID_RE.test(product) ? product : null };
@@ -71,4 +84,14 @@ export function isWebUrl(value: string | null | undefined): value is string {
 /** The link "Share Deal" sends: a web page that opens the app on this product when installed. */
 export function productShareUrl(apiBaseUrl: string, productId: string): string {
   return `${apiBaseUrl.replace(/\/+$/, '')}/p/${encodeURIComponent(productId)}`;
+}
+
+/** The link "Share this flyer" sends: a web page that opens the app on the flyer when installed. */
+export function flyerShareUrl(apiBaseUrl: string, flyerId: string): string {
+  return `${apiBaseUrl.replace(/\/+$/, '')}/f/${encodeURIComponent(flyerId)}`;
+}
+
+/** The link "Send invitation link" sends. Whoever opens it first can join the list. */
+export function listInviteUrl(apiBaseUrl: string, token: string): string {
+  return `${apiBaseUrl.replace(/\/+$/, '')}/l/${encodeURIComponent(token)}`;
 }

@@ -73,7 +73,7 @@ export const DeleteAccountScreen: React.FC<DeleteAccountScreenProps> = ({ onBack
           </Text>
           <Text style={[styles.text, fonts.regular]}>
             You’ll lose your shopping list, watch list and search history on all your devices, and the favourite stores on
-            this phone.
+            this phone. If you share your shopping list, the others keep it.
           </Text>
           <Text style={[styles.text, fonts.regular]}>
             If you only want to clear your history, you can do that in Account & settings and keep your account.

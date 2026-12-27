@@ -15,10 +15,10 @@ import { createThemedStyles, radii, settings, spacing, useTheme } from '../theme
 interface AccountScreenProps {
   cityName?: string;
   onChangeCity: () => void;
-  /** Opens the price drops. */
-  onBell: () => void;
   onSignIn: () => void;
   onCreateAccount: () => void;
+  /** Shows the first-time tour again. */
+  onTakeTour: () => void;
   onHelp: () => void;
   onAbout: () => void;
   onAppearance: () => void;
@@ -31,9 +31,9 @@ type Task = 'signOut' | 'searches' | 'list';
 export const AccountScreen: React.FC<AccountScreenProps> = ({
   cityName,
   onChangeCity,
-  onBell,
   onSignIn,
   onCreateAccount,
+  onTakeTour,
   onHelp,
   onAbout,
   onAppearance,
@@ -113,7 +113,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
   return (
     <ScreenWrapper clearsTabBar contentContainerStyle={styles.content}>
-      <AppHeader caption="Your preferences" onBellPress={onBell} />
+      <AppHeader caption="Your preferences" />
 
       {signedIn ? (
         <>
@@ -203,6 +203,15 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
         />
       </SettingsGroup>
       {noticeFor('list')}
+
+      <SettingsGroup title="Getting started">
+        <SettingsRow
+          icon="compass"
+          title="Start the tour again"
+          subtitle="A quick look at the main features"
+          onPress={onTakeTour}
+        />
+      </SettingsGroup>
 
       <SettingsGroup title="Contact">
         <SettingsRow

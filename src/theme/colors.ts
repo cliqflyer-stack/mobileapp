@@ -72,7 +72,6 @@ export const lightColors = {
   borderFocus: '#075E50',       // Active input focus outline
   radioIdle: '#DDE3DA',         // Unselected radio ring
   fieldMuted: '#F0F3EF',        // Muted chip / field fill
-  iconOutline: '#C5CEC9',       // Empty heart outline on flyer cards
   sheetHandle: '#D0D8CF',       // Drag handle on bottom sheets
 
   socialApple: '#000000',       // Apple mark: black on light, white on dark
@@ -90,7 +89,7 @@ export const lightColors = {
   tabBarGlassFill: 'rgba(255, 255, 255, 0.82)', // Laid over the dock's backdrop blur
   tabBarSolidFill: 'rgba(255, 255, 255, 0.96)', // The dock where the device cannot blur
   tabBarRim: 'rgba(18, 61, 56, 0.08)', // Outline of the dock, for pages of its own colour
-  tabCapsule: '#DCEBE1',         // Pill behind the active tab; opaque, so it never picks up a tint
+  tabCapsule: 'rgba(228, 228, 228, 0.6)', // Raised pill behind the active tab (Figma 370:51)
   shadow: '#000000',            // shadowColor for native drop shadows
 
   scrim: 'rgba(3, 36, 8, 0.4)', // Behind a sheet that covers the screen
@@ -161,7 +160,6 @@ export const darkColors: Palette = {
   borderFocus: '#5CC8A8',
   radioIdle: '#55675E',
   fieldMuted: '#1F2D27',
-  iconOutline: '#5C6D65',
   sheetHandle: '#3A4B43',
 
   socialApple: '#FFFFFF',
@@ -177,7 +175,7 @@ export const darkColors: Palette = {
   tabBarGlassFill: 'rgba(30, 42, 37, 0.85)',
   tabBarSolidFill: 'rgba(30, 42, 37, 0.96)',
   tabBarRim: 'rgba(255, 255, 255, 0.12)',
-  tabCapsule: '#20403A',
+  tabCapsule: '#34443D',         // Opaque: a see-through one drops the label below 4.5:1 over white flyers
   shadow: '#000000',
 
   scrim: 'rgba(0, 0, 0, 0.6)',

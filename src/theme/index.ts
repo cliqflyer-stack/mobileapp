@@ -12,3 +12,4 @@ export * from './search';
 export * from './settings';
 export * from './icons';
 export * from './map';
+export * from './tour';

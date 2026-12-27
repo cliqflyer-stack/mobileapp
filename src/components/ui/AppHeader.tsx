@@ -14,10 +14,12 @@ interface HeaderButtonProps {
   edge?: 'left' | 'right';
   /** Defaults to the standard icon size. */
   size?: number;
+  /** For a button that opens a menu: whether it is open. */
+  expanded?: boolean;
 }
 
 /** An icon in a header, in a 44pt touch area. */
-export const HeaderButton: React.FC<HeaderButtonProps> = ({ icon, onPress, accessibilityLabel, edge, size }) => {
+export const HeaderButton: React.FC<HeaderButtonProps> = ({ icon, onPress, accessibilityLabel, edge, size, expanded }) => {
   const styles = useStyles();
   return (
     <TouchableOpacity
@@ -26,6 +28,7 @@ export const HeaderButton: React.FC<HeaderButtonProps> = ({ icon, onPress, acces
       style={[styles.button, edge === 'left' && styles.edgeLeft, edge === 'right' && styles.edgeRight]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      aria-expanded={expanded}
     >
       <Icon name={icon} size={size} />
     </TouchableOpacity>
@@ -85,8 +88,6 @@ export const BackLink: React.FC<BackLinkProps> = ({ onPress, label }) => {
 interface AppHeaderProps {
   /** Small capitals beside the logo. */
   caption?: string;
-  /** Shows the bell. */
-  onBellPress?: () => void;
   /** Shows a back link under the logo. */
   onBack?: () => void;
   backLabel?: string;
@@ -95,7 +96,6 @@ interface AppHeaderProps {
 /** The logo row at the top of Welcome, the sign-in screens and Account. */
 export const AppHeader: React.FC<AppHeaderProps> = ({
   caption = 'Your everyday advantage',
-  onBellPress,
   onBack,
   backLabel = 'Back',
 }) => {
@@ -106,9 +106,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       <View style={styles.brandRow}>
         <BrandLogo height={32} />
         <Text style={[styles.caption, fonts.semiBold]}>{caption.toUpperCase()}</Text>
-        {onBellPress ? (
-          <HeaderButton icon="bell" onPress={onBellPress} accessibilityLabel="Price drops" edge="right" />
-        ) : null}
       </View>
       {onBack ? <BackLink onPress={onBack} label={backLabel} /> : null}
     </View>

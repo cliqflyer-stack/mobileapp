@@ -62,6 +62,9 @@ function uniqueNames(names: readonly string[]): string[] {
   return [...byKey.values()].slice(0, MAX_TYPED);
 }
 
+const sameItems = (a: ReadonlyMap<string, ListItem>, b: ReadonlyMap<string, ListItem>) =>
+  a.size === b.size && JSON.stringify([...a.values()]) === JSON.stringify([...b.values()]);
+
 function toMergeItem({ productId, quantity, completed, source, name, merchantId }: ListItem): MergeItem {
   const marks = { productId, quantity, completed };
   return source === 'custom' ? { ...marks, source, name, merchantId } : { ...marks, source };
@@ -155,6 +158,12 @@ export function createShoppingListStore(
       }
     } catch (err) {
       if (epoch !== startedIn) return;
+      if ((err as { code?: unknown }).code === 'ITEM_NOT_FOUND') {
+        // Somebody else on a shared list, or another phone, has just removed it.
+        confirmed.delete(productId);
+        local.delete(productId);
+        return;
+      }
       const have = confirmed.get(productId);
       if (have) local.set(productId, have);
       else local.delete(productId);
@@ -245,6 +254,8 @@ export function createShoppingListStore(
           if (item) next.set(id, item);
           else next.delete(id);
         }
+        // A shared list is read every few seconds. Most answers bring nothing new.
+        if (loaded && state.status === 'ready' && !state.stale && sameItems(next, local)) return;
         local = next;
         loaded = true;
         save();

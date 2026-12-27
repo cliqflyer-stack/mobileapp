@@ -1,6 +1,8 @@
 import { ENV } from '../config/env';
 import { Image } from 'expo-image';
 import { cachedJson } from './cache';
+import type { FavoriteStore } from '../context/FavoriteStoresContext';
+import { priceToCents, type NewListItem } from '../data/listData';
 import { StoreFlyer, Product, Hotspot, FlyerProduct } from '../data/flyerData';
 
 export interface DynamicDeal {
@@ -16,6 +18,10 @@ export interface DynamicDeal {
   categoryId: string | null;
   /** The store chain, null when the deal names none. */
   merchantId: string | null;
+  /** The flyer it is on, null when the deal names none. */
+  flyerId: string | null;
+  /** The product it is about, ready for the shopping list. Null when the deal is only words. */
+  product: NewListItem | null;
 }
 
 export interface Category {
@@ -29,7 +35,7 @@ export const ALL_STORES_CATEGORY_ID = 'for_you';
 /**
  * Helper to resolve API URLs into full network URIs
  */
-export function resolveMediaUri(url: string | undefined): string {
+export function resolveMediaUri(url: string | null | undefined): string {
   if (!url) return '';
   if (url.startsWith('http://') || url.startsWith('https://')) {
     return url;
@@ -61,6 +67,7 @@ const FLYERS_TTL_MS = 5 * 60 * 1000;
 const FLYER_DETAIL_TTL_MS = 10 * 60 * 1000;
 const DEALS_TTL_MS = 5 * 60 * 1000;
 const CATEGORIES_TTL_MS = 60 * 60 * 1000;
+const STORES_TTL_MS = 60 * 60 * 1000;
 
 /** The largest price cut among a flyer's products, in whole percent. */
 function largestDiscount(hotspots: any[]): number {
@@ -86,6 +93,7 @@ function mapFlyerProducts(hotspots: any[]): FlyerProduct[] {
       name: product.name,
       brand: product.brand || '',
       unit: product.unit || undefined,
+      category: product.category || undefined,
       price: price == null || !Number.isFinite(Number(price)) ? null : Number(price),
       imageUrl: resolveMediaUri(product.imageUrl),
     });
@@ -104,6 +112,7 @@ function mapFlyers(data: unknown): StoreFlyer[] {
     storeLogoInitial: item.merchant?.initial || item.title.charAt(0),
     storeLogoBg: item.merchant?.logoBg || '#075E50',
     storeLogoColor: item.merchant?.logoColor || '#FFFFFF',
+    storeLogoUrl: resolveMediaUri(item.merchant?.logoUrl) || undefined,
     badgeText: item.badgeText || 'NEW',
     badgeVariant: item.badgeVariant || 'lime',
     flyerDate: item.subtitle || 'Weekly flyer',
@@ -210,10 +219,12 @@ export async function getFlyerById(
   const flyer: StoreFlyer = {
     id: item.id,
     merchantId: item.merchant?.id ?? item.merchantId ?? null,
+    storeLocationId: item.storeLocationId ?? null,
     storeName: item.merchant?.name || item.title,
     storeLogoInitial: item.merchant?.initial || item.title.charAt(0),
     storeLogoBg: item.merchant?.logoBg || '#075E50',
     storeLogoColor: item.merchant?.logoColor || '#FFFFFF',
+    storeLogoUrl: resolveMediaUri(item.merchant?.logoUrl) || undefined,
     badgeText: item.badgeText || 'NEW',
     badgeVariant: item.badgeVariant || 'lime',
     flyerDate: item.subtitle || 'Weekly flyer',
@@ -238,6 +249,25 @@ export async function getProductFlyerId(productId: string): Promise<string | nul
   return product.flyerId || null;
 }
 
+function dealProduct(d: any): NewListItem | null {
+  const product = d.product;
+  if (!product?.id) return null;
+  const price = product.offerPrice ?? product.regularPrice;
+  return {
+    productId: product.id,
+    // The product's own flyer first: that is the one it can be found on.
+    flyerId: product.flyerId ?? d.flyerId ?? null,
+    merchantId: d.merchantId ?? product.merchantId ?? null,
+    merchantName: d.merchant?.name || '',
+    name: product.name,
+    brand: product.brand || '',
+    unit: product.unit ?? null,
+    imageUrl: resolveMediaUri(product.imageUrl),
+    priceCents: price == null || !Number.isFinite(Number(price)) ? null : priceToCents(Number(price)),
+    source: 'flyer',
+  };
+}
+
 function mapDeals(data: unknown): DynamicDeal[] {
   if (!Array.isArray(data)) return [];
   return data.map((d: any) => ({
@@ -251,6 +281,8 @@ function mapDeals(data: unknown): DynamicDeal[] {
     storeName: d.merchant?.name || '',
     categoryId: d.merchant?.categoryId ?? null,
     merchantId: d.merchantId ?? null,
+    flyerId: d.product?.flyerId ?? d.flyerId ?? null,
+    product: dealProduct(d),
   }));
 }
 
@@ -283,4 +315,31 @@ export async function getCategories(
     forceRefresh,
   });
   return mapCategories(data);
+}
+
+function mapStores(data: unknown): FavoriteStore[] {
+  if (!Array.isArray(data)) return [];
+  return (
+    data
+      // A chain without a single store has nothing to shop at yet.
+      .filter((m: any) => m?.id && m.name && m.locations?.length > 0)
+      .map((m: any) => ({
+        merchantId: m.id,
+        name: m.name,
+        initial: m.initial || m.name.charAt(0),
+        logoBg: m.logoBg || '#075E50',
+        logoColor: m.logoColor || '#FFFFFF',
+        logoUrl: resolveMediaUri(m.logoUrl) || undefined,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  );
+}
+
+/** Every store chain, by name. Throws when unreachable and nothing is cached. */
+export async function getStores(onRefresh?: (stores: FavoriteStore[]) => void): Promise<FavoriteStore[]> {
+  const data = await cachedJson<any[]>('merchants', '/api/v1/merchants', {
+    ttlMs: STORES_TTL_MS,
+    onRevalidate: onRefresh ? (fresh) => onRefresh(mapStores(fresh)) : undefined,
+  });
+  return mapStores(data);
 }

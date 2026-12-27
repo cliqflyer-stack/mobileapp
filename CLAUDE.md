@@ -185,17 +185,21 @@ Every icon goes through [`Icon`](src/components/ui/Icon.tsx), which draws [Lucid
 ### Headers (`src/components/ui/AppHeader.tsx`)
 | Component | Layout | Screens |
 | :--- | :--- | :--- |
-| `AppHeader` | Logo, caption, optional bell; back link below | Sign-in screens, Account |
-| `TitleHeader` | Back, centred caption, one action | Search, Deal details, Watch list |
+| `AppHeader` | Logo, caption; back link below | Sign-in screens, Account |
+| `TitleHeader` | Back, centred caption, one action | Search, Favourite stores, Deal details, Watch list |
 | `PageHeader` | Back link and logo, large title and subtitle below | Settings pages, flyer lists (fixed) |
 | `BackLink` | Chevron and the name of the destination | Store flyer, SwippeAI, Search history |
 | `HeaderButton` | One icon in a 44pt target | Inside any header |
+| `HeaderMenu` | The choices behind a menu button in the top right | Store flyer |
 | `HeaderListButton` | Shopping list icon with its count | SwippeAI results, store flyer |
 
-The bell opens the Watch list, where price drops show. Use these instead of building a header in a screen.
+The only header bell is on the shopping list, and it opens the Watch list, where price drops show. Use these instead of building a header in a screen.
 
 ### Buttons (`src/components/ui/Button.tsx`)
 A 50pt pill by default; `shape="card"` is the 52pt squarer button of the settings pages. `showArrow` puts a chevron before the label on the button that moves a flow forward. `variant="danger"` is for deleting.
+
+### Bottom sheets (`src/components/ui/BottomSheet.tsx`)
+For a short set of choices or fields over a screen, such as `WatchWordSheet` and the search filters. It moves up with the keyboard, scrolls its content, and keeps `footer` buttons in view.
 
 ---
 
@@ -268,3 +272,8 @@ Screen navigation is state-driven in `App.tsx` (`currentScreen: ScreenId`):
 - Successful login from `EmailSignInScreen` redirects the user directly to `'explore'`.
 - Social logins and new account creation also route to `'explore'`.
 - The user can navigate back to location settings or switch screens via the interactive `ScreenSwitcher` component.
+
+### First-time tour (`src/components/tour/`)
+Dims Explore and highlights one part of it at a time. It shows once per phone to people who are not signed in (`src/services/tour.ts`), and again from Account or Help & support.
+- To add a step, add it to `src/data/tourSteps.ts` with a new `TourTargetId`, then spread `useTourTarget(id)` on the view it points at (`collapsable={false}` on a plain `View`).
+- Every target must be on Explore or the tab bar, and in view without scrolling.

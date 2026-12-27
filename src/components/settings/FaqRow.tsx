@@ -4,12 +4,18 @@ import { Icon } from '../ui/Icon';
 import { useInterFonts } from '../../hooks/useInterFonts';
 import { createThemedStyles, settings, spacing, useTheme, iconSizes } from '../../theme';
 
+interface FaqRowProps {
+  question: string;
+  answer: string;
+  startOpen?: boolean;
+}
+
 /** A question that opens to show its answer. */
-export const FaqRow: React.FC<{ question: string; answer: string }> = ({ question, answer }) => {
+export const FaqRow: React.FC<FaqRowProps> = ({ question, answer, startOpen = false }) => {
   const styles = useStyles();
   const { colors } = useTheme();
   const fonts = useInterFonts();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   return (
     <View>
       <TouchableOpacity

@@ -3,6 +3,7 @@ import { View, Text, TextInput } from 'react-native';
 import { Icon } from '../components/ui/Icon';
 import { createThemedStyles, spacing, useTheme, iconSizes } from '../theme';
 import { AppHeader, Button, Input, CalloutCard, FormMessage, ScreenWrapper } from '../components/ui';
+import { useFocusOnArrival } from '../hooks/useFocusOnArrival';
 import { authApi } from '../services/authApi';
 import { ApiError } from '../services/http';
 import { validateNewPassword } from '../services/validation';
@@ -30,7 +31,9 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [linkExpired, setLinkExpired] = useState(false);
   const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const confirmRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useFocusOnArrival(passwordRef);
 
   const submit = async () => {
     if (busy) return;
@@ -90,6 +93,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
         <>
           <View style={styles.formContainer}>
             <Input
+              ref={passwordRef}
               label="New password"
               placeholder="Create a new password"
               value={password}

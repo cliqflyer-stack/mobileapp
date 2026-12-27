@@ -121,7 +121,7 @@ export const FlyerCard: React.FC<FlyerCardProps> = ({
         accessibilityState={{ selected: isFav }}
         accessibilityLabel={`Favorite ${storeName}`}
       >
-        <Icon name="heart" filled={isFav} color={isFav ? colors.favourite : colors.iconOutline} />
+        <Icon name="heart" filled color={isFav ? colors.favourite : colors.textMuted} />
       </TouchableOpacity>
     </View>
   );

@@ -1,6 +1,7 @@
 export * from './AppHeader';
 export * from './BrandLogo';
 export * from './Button';
+export * from './HeaderMenu';
 export * from './Icon';
 export * from './ListCountIcon';
 export * from './Input';
@@ -9,6 +10,7 @@ export * from './CalloutCard';
 export * from './CityItem';
 export * from './ScreenWrapper';
 export * from './ScreenSwitcher';
+export * from './StoreLogo';
 export * from './FlyerCard';
 export * from './DealTicket';
 export * from './FloatingTabBar';
